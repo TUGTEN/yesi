@@ -1,0 +1,8 @@
+# Dev-only ingress fragment. Add tunnel and credentials-file locally, outside Git.
+ingress:
+  - hostname: yesi-dev-hooks.0kv.in
+    path: ^/github/webhook$
+    service: http://127.0.0.1:18080
+  - hostname: yesi-dev-notes.0kv.in
+    service: http://127.0.0.1:18081
+  - service: http_status:404
