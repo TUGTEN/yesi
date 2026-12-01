@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -188,26 +187,9 @@ func exchange(ctx context.Context, socket, host string, req contract.Request) (c
 	var data []byte
 	var err error
 	if socket != "" {
-		var c net.Conn
-		c, err = (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		if err != nil {
-			return reply, err
-		}
-		defer c.Close()
-		if deadline, ok := ctx.Deadline(); ok {
-			c.SetDeadline(deadline)
-		}
-		if _, err = c.Write(b); err != nil {
-			return reply, err
-		}
-		if u, ok := c.(*net.UnixConn); ok {
-			if err = u.CloseWrite(); err != nil {
-				return reply, err
-			}
-		}
-		data, err = io.ReadAll(io.LimitReader(c, contract.MaxReplyBytes+1))
+		return transport.UnixRequest(ctx, socket, req)
 	} else {
-		cmd := exec.CommandContext(ctx, "ssh", host, "yesi-control")
+		cmd := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", host, "yesi-control")
 		cmd.Stdin = bytes.NewReader(b)
 		var buf bytes.Buffer
 		cmd.Stdout = &limitedWriter{w: &buf, limit: contract.MaxReplyBytes}

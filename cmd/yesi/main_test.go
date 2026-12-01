@@ -29,7 +29,7 @@ func TestFakeSSH(t *testing.T) {
 		t.Fatalf("%d %s", got, errs.String())
 	}
 	args, _ := os.ReadFile(filepath.Join(d, "args"))
-	if string(args) != "server\nyesi-control\n" {
+	if string(args) != "-T\n-o\nBatchMode=yes\n-o\nStrictHostKeyChecking=yes\nserver\nyesi-control\n" {
 		t.Fatal(string(args))
 	}
 	b, _ := os.ReadFile(filepath.Join(d, "request"))
