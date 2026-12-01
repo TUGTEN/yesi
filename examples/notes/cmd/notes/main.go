@@ -80,11 +80,13 @@ func handler(db *sql.DB, commit, password string) http.Handler {
 		w.Header().Set("X-Yesi-Commit", commit)
 		w.WriteHeader(200)
 	})
-	mux.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
+	version := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"commit": commit})
-	})
+	}
+	mux.HandleFunc("GET /{$}", version)
+	mux.HandleFunc("GET /version", version)
 	mux.HandleFunc("/notes", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		u, p, ok := r.BasicAuth()

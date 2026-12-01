@@ -108,6 +108,7 @@ func TestUnixDisconnectCancelsHandler(t *testing.T) {
 			if mode == "client-context" {
 				var clientCtx context.Context
 				clientCtx, clientCancel = context.WithCancel(context.Background())
+				defer clientCancel()
 				go func() {
 					UnixRequest(clientCtx, l.Addr().String(), contract.Request{Version: 1, Verb: contract.Status, App: "demo"})
 					close(clientDone)

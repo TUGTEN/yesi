@@ -71,6 +71,11 @@ type Provider interface {
 	Authenticate(headers http.Header, body []byte) (Event, error)
 	Enroll(ctx context.Context, repoName string, installationID int64) (Repository, error)
 	Head(ctx context.Context, repo Repository) (Revision, error)
+	// For pushes, Resolve succeeds only if the event is for the enrolled repo
+	// and installation, refs/heads/main is protected, and its current head is
+	// exactly the event SHA. It must not approve an eligible historical commit.
+	// Report a verified mismatch as Superseded, an access/ref rejection as
+	// Ineligible, and temporary provider failures as retryable errors.
 	Resolve(ctx context.Context, repo Repository, event Event) (Revision, error)
 	// Fetch exports the exact verified revision into a caller-owned empty
 	// temporary directory. No credentials or Git metadata may cross this seam.

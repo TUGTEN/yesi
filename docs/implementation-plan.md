@@ -1,6 +1,6 @@
 # yesi v1 — implementation spec and new-session handoff
 
-**Status: ready to implement; not implemented.** This is the source of truth. Start here rather than reconstructing decisions from chat. The repo currently contains design notes, not a working CLI. [Go on Nix](go-on-nix.md) has a starter app flake. Names and defaults below are the starting contract; record deviations and why in the implementation PR.
+**Status: v1 design contract.** See the [Mac dev walkthrough](../test/live/README.md) for implementation and live-test status. [Go on Nix](go-on-nix.md) has a starter app flake. Names and defaults below are the starting contract; record deviations and why in the implementation PR.
 
 ## Outcome
 

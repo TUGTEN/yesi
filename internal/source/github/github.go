@@ -333,7 +333,9 @@ func (p *Provider) Fetch(ctx context.Context, rev contract.Revision, dest string
 		location := r.Header.Get("Location")
 		r.Body.Close()
 		u, e := url.Parse(location)
-		if e != nil || u.Scheme != "https" || u.Host != "codeload.github.com" || u.User != nil || u.Fragment != "" || u.RawQuery != "" {
+		// Private archives can carry a short-lived download grant in the URL.
+		// Follow it only to the exact codeload host, without the API token.
+		if e != nil || u.Scheme != "https" || u.Host != "codeload.github.com" || u.User != nil || u.Fragment != "" {
 			return errInvalid
 		}
 		r, err = p.request(ctx, "GET", u.String(), "", nil)

@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -68,6 +69,11 @@ func TestAuthenticate(t *testing.T) {
 func response(code int, body string) *http.Response {
 	return &http.Response{StatusCode: code, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
 }
+
+func isProblem(err error, want contract.Reason) bool {
+	var p *contract.Problem
+	return errors.As(err, &p) && p.Reason == want
+}
 func TestEnrollmentAndPush(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	protected := true
@@ -95,8 +101,8 @@ func TestEnrollmentAndPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	event.Commit = strings.Repeat("b", 40)
-	if _, err = p.Resolve(ctx, repo, event); err == nil {
-		t.Fatal("stale accepted")
+	if _, err = p.Resolve(ctx, repo, event); !isProblem(err, contract.Superseded) {
+		t.Fatalf("historical commit should be superseded: %v", err)
 	}
 	event.Commit = sha
 	event.InstallationID = 8
@@ -105,8 +111,8 @@ func TestEnrollmentAndPush(t *testing.T) {
 	}
 	event.InstallationID = 7
 	protected = false
-	if _, err = p.Resolve(ctx, repo, event); err == nil {
-		t.Fatal("unprotected")
+	if _, err = p.Resolve(ctx, repo, event); !isProblem(err, contract.Ineligible) {
+		t.Fatalf("unprotected branch should be ineligible: %v", err)
 	}
 	protected = true
 	id = 43
@@ -151,7 +157,7 @@ func TestFetch(t *testing.T) {
 					return response(201, fmt.Sprintf(`{"token":"secret-token","expires_at":%q,"permissions":{"contents":"read"}}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))), nil
 				case strings.Contains(r.URL.Path, "/tarball/"):
 					res := response(302, "")
-					res.Header.Set("Location", "https://codeload.github.com/fixed")
+					res.Header.Set("Location", "https://codeload.github.com/fixed?token=short-lived-fixture-grant")
 					return res, nil
 				default:
 					return response(200, `{"id":42,"full_name":"Owner/Repo"}`), nil
@@ -178,7 +184,7 @@ func TestConfigRejectsInvalid(t *testing.T) {
 }
 
 func TestFetchRejectsUnsafeRedirect(t *testing.T) {
-	for _, location := range []string{"http://codeload.github.com/x", "https://evil.example/x", "https://codeload.github.com/x?token=secret", "https://api.github.com/x"} {
+	for _, location := range []string{"http://codeload.github.com/x", "https://evil.example/x", "https://codeload.github.com@evil.example/x", "https://api.github.com/x"} {
 		t.Run(location, func(t *testing.T) {
 			p := setup(t, transport(func(r *http.Request) (*http.Response, error) {
 				switch {

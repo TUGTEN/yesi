@@ -1,36 +1,84 @@
-# Operator-only Mac dev edge walkthrough
+# Mac dev edge: real GitHub push to Cloudflare
 
-**Status: live gate pending.** The route fragment and offline tests do not implement or prove the GitHub-to-app flow. The parent-owned dev daemon, CLI, reviewed A/B fixture and integration wiring must be available first. Do not expose the listeners until the daemon verifies signatures and authorization, binds only loopback, enforces the exact Host on each listener, and keeps control on a separate private Unix socket. Never route dashboard, control, or admin. Local trusted fixture builds are not Linux isolation or production artifacts. Use synthetic data only.
+**Live gate: not run.** The local app is a trusted native fixture, not a sandbox or a Linux artifact. Reviewed source runs with the daemon user’s filesystem privileges; use synthetic data, a dedicated test login if possible, and no production credentials accessible to it.
 
-## Offline preflight
+## Prerequisites and offline checks
 
-From the repository root, with no credentials or network:
+Use an existing dedicated GitHub App installed on the disposable fixture repository and a separate named Cloudflare Tunnel. The App needs read-only **Contents** and **Metadata**, `push` and `release` subscriptions, and an active webhook at `https://yesi-dev-hooks.0kv.in/github/webhook`. The configured repository must not be a fork; its `main` must already be protected. Do not bypass branch rules. The Mac mode records releases as blocked and does not activate production.
+
+Both explicit DNS records, `yesi-dev-hooks.0kv.in` and `yesi-dev-notes.0kv.in`, must resolve to the dev tunnel. Never change the production wildcard. Keep the tunnel credentials/config, GitHub private key, webhook secret and fixture login out of Git, logs, and the Nix store.
+
+From the yesi checkout:
 
 ```sh
-python3 -m unittest discover -s test/live -p 'test_*.py' -v
+mkdir -p bin
+go build -mod=vendor -o bin/ ./cmd/yesi ./cmd/yesid
+python3 -B -m unittest discover -s test/live -p 'test_*.py' -v
 cloudflared tunnel --config infra/cloudflare/dev-ingress.yml ingress validate
+YESI_TEST_OFFLINE_MAC=1 go test -count=1 -timeout=9m -v ./cmd/yesid -run '^TestOfflineMacProtectedPush$'
 ```
 
-The first checks the committed rule order and simulates first-match routing to fake loopback servers; it is not cloudflared itself. The second uses an installed cloudflared's local validator. Also check selection using `cloudflared tunnel --config infra/cloudflare/dev-ingress.yml ingress rule https://yesi-dev-hooks.0kv.in/github/webhook` and the corresponding invalid path and host locally. No credentials should be needed. Ingress path matching is not an HTTP method restriction: the receiver must accept only POST, and reject invalid signatures, oversized requests, and unauthorized events. The app hostname sends all paths to the app listener; the app must not expose admin/control there.
+The Python check simulates routing. The Go test supplies signed deliveries and a fake GitHub API, but uses the actual Mac builder, fixture service, database, activation and local control transport. Neither proves live GitHub delivery or public HTTPS.
 
-## Operator setup (explicit opt-in)
+## Prepare and approve the exact fixture source
 
-1. Use a separate dev GitHub App, installation, selected disposable test repository and named dev tunnel, not production credentials or data. Grant repository **Contents: read-only** (source, refs/releases) and **Metadata: read-only**; subscribe only to push and release. No write permission or broad organization access. Set webhook URL to `https://yesi-dev-hooks.0kv.in/github/webhook` and a strong unique webhook secret. Independently enroll the immutable repo and installation ID; installation alone is not enrollment. Restrict who can push to protected `main` and publish releases/tags. Require protected main before any push; use an authorized operator and follow repository policy. Do not bypass branch protection.
-2. Operator creates the dev tunnel and exactly two explicit DNS records `yesi-dev-hooks.0kv.in` and `yesi-dev-notes.0kv.in` pointing to it. Do not modify or repoint the production `*.0kv.in` wildcard. If the DNS zone, explicit names, or tunnel are unavailable, stop and mark the live gate **not run**. Never assume an unknown hostname goes to this tunnel: test catch-all locally, or use an additional disposable dev record with operator approval; do not change production DNS.
-3. Keep secrets outside the checkout and Nix store, readable only by the operator/service account (directories 0700, files 0600). Example local paths: `~/.config/yesi-dev/github-app.pem`, `~/.config/yesi-dev/webhook-secret`, and `~/.cloudflared/<dev-tunnel-uuid>.json`. Provision them using operator-approved secure means; never paste secret values into commands, logs, issue evidence, or Git. Place local cloudflared config at `~/.config/yesi-dev/cloudflared.yml`, containing the operator's `tunnel` UUID, `credentials-file` path, and the exact committed `ingress` fragment. This local config is not committed. Avoid verbose/request-body logging. The daemon's eventual secret file flags and SSH setup are integration-owned; do not guess them.
-4. Start the parent-owned daemon with webhook bound to `127.0.0.1:18080`, public fixture app to `127.0.0.1:18081`, and control on its private Unix socket. Verify no other process owns those ports and verify the daemon's exact-host checks. Start cloudflared with the local config (`cloudflared tunnel --config "$HOME/.config/yesi-dev/cloudflared.yml" run`); it connects outbound. Enroll the reviewed fixture using the integrated CLI/SSH admin identity; confirm status has no build before the first push. Explicitly approve each reviewed fixture content identity for the trusted Mac builder; repo enrollment alone must not permit arbitrary code execution. If the integration cannot support this safely, stop.
+From the disposable repo, copy [the fixture tree](../../examples/notes) as the root of the first reviewed commit A, including its lockfile and vendor directory. Create B from A using `./variants/apply.sh B`. The fixtures automatically seed synthetic notes and B transforms a row. Prepare the failing-test variant from A independently (`./variants/apply.sh failing-test`). Keep the same clean tracked content as reviewed; extra commit-tracked files change the digest.
 
-## A/B procedure and evidence
+For each approved commit **before** submitting it to protected main, use its Git export rather than its working directory:
 
-Run only after the integration supplies fixture A (known synthetic rows), fixture B (embedded migration and version/commit visibility), actual CLI and dev configuration. The following are **manual operator actions**, not an auto-push script. Work in the disposable fixture repository; record the actual full commit SHA on protected `main` after each accepted change, not a PR head. If branch rules require a PR, use the approved PR workflow instead of direct push and obtain the resulting main SHA. Review each source identity and explicitly approve it in the Mac adapter before it can be built. Do not move main to an unreviewed commit.
+```sh
+scratch=$(mktemp -d)
+git archive --format=tar REVIEWED_COMMIT | tar -xf - -C "$scratch"
+/absolute/path/to/yesi/bin/yesid source-digest "$scratch"
+rm -r "$scratch"
+```
 
-1. Commit fixture A to a branch and push/merge through the protected-main process. Once `main` contains A, set `A` to its full 40-character main commit SHA and record it. Wait for `yesi wait build notes --commit "$A"` then `yesi wait ready notes --env staging --commit "$A"`. Confirm HTTPS app reports A; seed only the documented synthetic fixture rows using its safe fixture interface. A must be healthy before proceeding.
-2. Commit B's reviewed migration and version changes, push/merge through the same process, then set `B` to the resulting full main SHA (which may differ from the submitted commit after squash). Approve the exact reviewed B content in the dev builder. Run `yesi wait build notes --commit "$B"` followed by `yesi wait ready notes --env staging --commit "$B"`. A plain push must not clone or reset staging data. Record the build/ready results, then visit `https://yesi-dev-notes.0kv.in/` and confirm the app identifies **B**, its migrated synthetic rows are correct after login, and fresh status still identifies B. Use the fixture's documented app-specific paths and login procedure once integrated; no credentials in evidence.
-3. As an anonymous client verify protected fixture records are denied, then verify they are available only after the app's own login. Public reachability or tunnel access is not authentication. Confirm an invalid webhook path, unregistered host through a locally controlled Host or approved disposable DNS name, and attempted admin/control access do not reach any admin service. Exact webhook path is the only hook route. Locally test the catch-all using the cloudflared ingress rule command above; for an end-to-end controlled Host use only a request to the local tunnel routing test mechanism or a disposable dev record, never the production wildcard.
-4. With integrated safe fixtures, verify duplicate signed delivery produces one effect, a failed build leaves the prior healthy app running, and a newer push makes an older pending readiness wait report superseded rather than success. Do not send fabricated deliveries to production. Preserve sanitized delivery IDs, SHA, timestamps, command exit codes and status/health outcomes, without payloads, tokens, login cookies, keys, database contents or credential paths containing secret material.
+Create a private config file (0600) outside the checkout. Use the canonical GitHub `Owner/Repo` case, numeric repo/App/installation IDs, absolute paths and the actual reviewed digests. For example:
 
-Waits are exact-SHA gates, not fixed sleeps. A timeout, missing delivery, wrong SHA, unauthorized event, failed build/migration, unavailable login, DNS failure or unreachable tunnel is a failure or **not run**, never a pass. Inspect sanitized daemon/cloudflared logs and GitHub delivery status without copying bodies or credentials. Do not retry destructive operations blindly; preserve receipts and investigate unknown outcomes. A public HTTPS check alone does not prove authentication, a fresh generation, build isolation, or production safety. No real live run is authorized by running offline tests.
+```json
+{
+  "state_dir": "/Users/operator/.yesi-dev",
+  "github_app_id": 123,
+  "repository": { "id": 456, "installation_id": 789, "name": "Owner/Repo" },
+  "github_private_key_file": "/Users/operator/.config/yesi-dev/github-app.pem",
+  "webhook_secret_file": "/Users/operator/.config/yesi-dev/webhook-secret",
+  "fixture_password_file": "/Users/operator/.config/yesi-dev/notes-password",
+  "approved_source_digests": ["sha256:<A-digest>", "sha256:<B-digest>"]
+}
+```
 
-## Teardown and record
+Use a short dedicated state path for the Unix sockets. The two secrets must differ and each single-line secret must be at least 24 bytes. Secret files must be 0600 or stricter, no symlinks. Changing the allowlist requires restarting the Mac daemon; prepare A/B and the negative fixtures up front so ordinary pushes can be tested without restarting. File access under the daemon UID is still possible from trusted fixture code.
 
-Stop cloudflared and the dev daemon; remove/revoke the dev App installation, webhook secret and tunnel credential as appropriate, and remove only operator-created explicit dev DNS records and tunnel. Remove local secret files securely per operator policy; do not touch the production wildcard. Record date, environment, repo identity, A/B SHAs, sanitized command results, negative checks, cleanup and any failures or unrun checks. Keep the live gate pending until the complete run and independent review; do not claim Linux/KVM, production data clone, release or recovery coverage from this walkthrough.
+Put the committed [ingress fragment](../../infra/cloudflare/dev-ingress.yml) into the local tunnel config with the existing `tunnel` UUID and `credentials-file` path. Start the daemon and then the tunnel:
+
+```sh
+/absolute/path/to/yesi/bin/yesid serve-dev --config "$HOME/.config/yesi-dev/config.json"
+# In another terminal:
+cloudflared tunnel --config "$HOME/.config/yesi-dev/cloudflared.yml" run
+```
+
+The daemon binds only `127.0.0.1:18080` (hook) and `127.0.0.1:18081` (app), checks the exact Host, and serves control only on private Unix sockets. No dashboard or control port should be routed. Do not enable caching for either dev origin.
+
+## Run the live gate
+
+Set `YESI=/absolute/path/to/yesi/bin/yesi` and `STATE` to the configured state path. From the disposable fixture repository, enroll and confirm no build yet:
+
+```sh
+"$YESI" enroll notes --socket "$STATE/admin.sock" --json
+"$YESI" status notes --socket "$STATE/observer.sock" --json
+```
+
+1. Push or merge A through the repo’s protected-main workflow. Wait for the **actual full protected-main SHA**, not a PR branch or a pre-squash SHA.
+2. Repeat with reviewed B. Set `REV` to B’s full protected-main SHA and run:
+
+   ```sh
+   "$YESI" wait build notes --socket "$STATE/observer.sock" --commit "$REV" --json
+   "$YESI" wait ready notes --socket "$STATE/observer.sock" --env staging --commit "$REV" --json
+   curl -fsS https://yesi-dev-notes.0kv.in/version | jq -e --arg rev "$REV" '.commit == $rev'
+   ```
+
+   `https://yesi-dev-notes.0kv.in/` and `/version` both show the commit. The ready receipt must describe the fresh staging generation, not just the available artifact.
+3. Check that anonymous `/notes` returns 401. Use `curl -fsS -u fixture https://yesi-dev-notes.0kv.in/notes` to prompt for the password without placing it on the command line. Expect the synthetic migrated row. Check `/admin` on both hostnames returns 404; a request with an unregistered Host to the local origin must also return 404. Use `cloudflared … ingress rule` to verify the catch-all locally; do not create ad hoc public routes.
+4. Redeliver a push from GitHub’s App delivery UI and check staging’s activation generation did not change. Push an approved failing-test variant with the same protected-main rules; expect its exact build wait to fail while `/version` still shows B. An old ready wait superseded by a subsequent desired revision must not report success for a new process. Inspect safe logs with `"$YESI" logs notes --env staging --socket "$STATE/observer.sock" --json`.
+
+Record only the actual main SHAs, sanitized delivery IDs/results, timestamps, generation, status codes and outcomes. DNS or credential access missing means **not run**; a wrong SHA, unauthenticated notes access or unreachable app is not a pass. On completion, stop the daemon and tunnel and clean up only disposable resources with operator approval. No live changes are authorized by the offline test.

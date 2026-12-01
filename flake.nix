@@ -25,7 +25,7 @@
             pname = "yesi";
             version = "0.1.0-dev";
             src = ./.;
-            subPackages = [ "cmd/yesid" ];
+            subPackages = [ "cmd/yesi" "cmd/yesid" ];
             vendorHash = null;
             env.CGO_ENABLED = "1";
             checkPhase = ''
