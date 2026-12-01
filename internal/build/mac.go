@@ -2,10 +2,12 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yesi-dev/yesi/internal/contract"
@@ -47,7 +50,7 @@ func NewMac(repo contract.Repository, approved []string, artifactDir string) (*M
 	return m, nil
 }
 
-// TreeDigest hashes sorted regular file paths, executable bits, lengths and bytes.
+// TreeDigest hashes sorted regular file paths, Git-style executable markers, lengths and bytes.
 // Symlinks, special files, and Git metadata are rejected.
 func TreeDigest(dir string) (string, error) { return tree(dir, "") }
 func tree(dir, copyTo string) (string, error) {
@@ -85,12 +88,17 @@ func tree(dir, copyTo string) (string, error) {
 		}
 		defer f.Close()
 		name := filepath.ToSlash(rel)
-		fmt.Fprintf(h, "%d:%s:%d:", len(name), name, info.Mode().Perm()&0111)
+		executable := info.Mode().Perm()&0100 != 0
+		fmt.Fprintf(h, "%d:%s:%t:", len(name), name, executable)
 		binary.Write(h, binary.BigEndian, uint64(info.Size()))
 		var w io.Writer = h
 		var out *os.File
 		if copyTo != "" {
-			out, err = os.OpenFile(filepath.Join(copyTo, rel), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600|info.Mode().Perm()&0111)
+			mode := os.FileMode(0600)
+			if executable {
+				mode = 0700
+			}
+			out, err = os.OpenFile(filepath.Join(copyTo, rel), os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 			if err != nil {
 				return err
 			}
@@ -125,6 +133,8 @@ func fileDigest(path string) (string, error) {
 }
 func (m *Mac) Build(ctx context.Context, req contract.BuildRequest, log contract.Log) (contract.Artifact, error) {
 	var zero contract.Artifact
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
 	if runtime.GOOS != "darwin" || req.App.Repository != m.repo || req.Revision.Repository != m.repo || !contract.ValidCommit(req.Revision.Commit) || !(runtime.GOARCH == "arm64" && req.App.TargetSystem == "aarch64-darwin") && !(runtime.GOARCH == "amd64" && req.App.TargetSystem == "x86_64-darwin") {
 		return zero, errors.New("fixture identity or target rejected")
 	}
@@ -141,6 +151,9 @@ func (m *Mac) Build(ctx context.Context, req contract.BuildRequest, log contract
 	if err != nil {
 		return zero, err
 	}
+	if err = ctx.Err(); err != nil {
+		return zero, err
+	}
 	if !m.approved[digest] {
 		return zero, errors.New("unapproved fixture source digest")
 	}
@@ -153,12 +166,12 @@ func (m *Mac) Build(ctx context.Context, req contract.BuildRequest, log contract
 		c := exec.CommandContext(ctx, "go", args...)
 		c.Dir = src
 		c.Env = env
-		out, e := c.CombinedOutput()
-		if len(out) > 8192 {
-			out = out[:8192]
-		}
-		if log != nil && len(out) > 0 {
-			log(strings.ToValidUTF8(string(out), "?"))
+		c.WaitDelay = 2 * time.Second
+		out := &boundedOutput{limit: 8192}
+		c.Stdout, c.Stderr = out, out
+		e := c.Run()
+		if log != nil && out.buf.Len() > 0 {
+			log(strings.ToValidUTF8(out.buf.String(), "?"))
 		}
 		return e
 	}
@@ -174,33 +187,18 @@ func (m *Mac) Build(ctx context.Context, req contract.BuildRequest, log contract
 		return zero, err
 	}
 	dest := filepath.Join(m.dir, strings.TrimPrefix(sum, "sha256:"))
-	data, err := os.ReadFile(binaryPath)
-	if err != nil {
+	if err = publishFile(m.dir, dest, binaryPath, 0500, sum); err != nil {
 		return zero, err
 	}
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0500)
-	if os.IsExist(err) {
-		existing, e := fileDigest(dest)
-		if e != nil || existing != sum {
-			return zero, errors.New("artifact collision")
-		}
-	} else if err != nil {
+	manifest := contract.ArtifactManifest{Version: 1, RepoID: m.repo.ID, Commit: req.Revision.Commit, TargetSystem: req.App.TargetSystem, LockDigest: lock, Digest: sum, Entrypoint: "bin/notes", Class: contract.DevFixture, TestsPassed: true, BuiltAt: time.Now().UTC()}
+	if err = m.storeManifest(manifest); err != nil {
 		return zero, err
-	} else {
-		_, err = f.Write(data)
-		if err == nil {
-			err = f.Sync()
-		}
-		closeErr := f.Close()
-		if err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			os.Remove(dest)
-			return zero, err
-		}
 	}
-	return contract.Artifact{Location: dest, Manifest: contract.ArtifactManifest{Version: 1, RepoID: m.repo.ID, Commit: req.Revision.Commit, TargetSystem: req.App.TargetSystem, LockDigest: lock, Digest: sum, Entrypoint: "bin/notes", Class: contract.DevFixture, TestsPassed: true, BuiltAt: time.Now().UTC()}}, nil
+	// Recheck the published binary after both records are present.
+	if got, err := fileDigest(dest); err != nil || got != sum {
+		return zero, errors.New("published artifact digest mismatch")
+	}
+	return contract.Artifact{Location: dest, Manifest: manifest}, nil
 }
 func (m *Mac) Available(ctx context.Context, a contract.Artifact) (bool, error) {
 	if err := ctx.Err(); err != nil {
@@ -209,7 +207,29 @@ func (m *Mac) Available(ctx context.Context, a contract.Artifact) (bool, error) 
 	if a.Manifest.Version != 1 || a.Manifest.Class != contract.DevFixture || a.Manifest.RepoID != m.repo.ID || !a.Manifest.TestsPassed || !contract.ValidDigest(a.Manifest.Digest) || a.Location != filepath.Join(m.dir, strings.TrimPrefix(a.Manifest.Digest, "sha256:")) {
 		return false, nil
 	}
-	info, err := os.Lstat(a.Location)
+	encoded, err := json.Marshal(a.Manifest)
+	if err != nil {
+		return false, err
+	}
+	manifestPath := m.manifestPath(encoded)
+	info, err := os.Lstat(manifestPath)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != int64(len(encoded)) {
+		return false, nil
+	}
+	stored, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Equal(stored, encoded) {
+		return false, nil
+	}
+	info, err = os.Lstat(a.Location)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -221,4 +241,92 @@ func (m *Mac) Available(ctx context.Context, a contract.Artifact) (bool, error) 
 	}
 	sum, err := fileDigest(a.Location)
 	return sum == a.Manifest.Digest, err
+}
+
+// boundedOutput discards excess output while reporting successful writes to the child.
+type boundedOutput struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	limit int
+}
+
+func (b *boundedOutput) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := len(p)
+	remaining := b.limit - b.buf.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+		}
+		_, _ = b.buf.Write(p)
+	}
+	return n, nil
+}
+func digestBytes(b []byte) string { h := sha256.Sum256(b); return "sha256:" + hex.EncodeToString(h[:]) }
+func (m *Mac) manifestPath(b []byte) string {
+	return filepath.Join(m.dir, "manifest-"+strings.TrimPrefix(digestBytes(b), "sha256:"))
+}
+func (m *Mac) storeManifest(manifest contract.ArtifactManifest) error {
+	b, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(m.dir, ".manifest-source-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return publishFile(m.dir, m.manifestPath(b), tmp.Name(), 0400, digestBytes(b))
+}
+
+// publishFile installs a fully written file without overwriting an existing name.
+func publishFile(dir, dest, source string, mode os.FileMode, expected string) error {
+	in, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	f, err := os.CreateTemp(dir, ".publish-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = io.Copy(f, in); err == nil {
+		err = f.Chmod(mode)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if got, err := fileDigest(f.Name()); err != nil || got != expected {
+		return errors.New("source digest changed during publication")
+	}
+	if err = os.Link(f.Name(), dest); err != nil && !os.IsExist(err) {
+		return err
+	}
+	info, err := os.Lstat(dest)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("published path is not a regular file")
+	}
+	if got, err := fileDigest(dest); err != nil || got != expected {
+		return errors.New("published file digest mismatch")
+	}
+	return nil
 }

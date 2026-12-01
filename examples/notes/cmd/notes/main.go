@@ -72,6 +72,7 @@ func migrate(db *sql.DB) error {
 func handler(db *sql.DB, commit, password string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if err := db.PingContext(r.Context()); err != nil {
 			http.Error(w, "not ready", 503)
 			return
@@ -80,10 +81,12 @@ func handler(db *sql.DB, commit, password string) http.Handler {
 		w.WriteHeader(200)
 	})
 	mux.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"commit": commit})
 	})
 	mux.HandleFunc("/notes", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		u, p, ok := r.BasicAuth()
 		if !ok || u != "fixture" || subtle.ConstantTimeCompare([]byte(p), []byte(password)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)

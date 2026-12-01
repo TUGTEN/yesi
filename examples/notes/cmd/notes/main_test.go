@@ -28,6 +28,9 @@ func TestReadinessAndLogin(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s missing no-store", tc.path)
+		}
 		if w.Code != tc.status {
 			t.Fatalf("%s: %d", tc.path, w.Code)
 		}
