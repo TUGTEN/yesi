@@ -1,0 +1,1 @@
+{"version":1,"ok":true,"ready":{"operation_id":"test-op-1","app":"notes","env":"staging","commit":"0123456789abcdef0123456789abcdef01234567","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","generation":2,"phase":"active","checked_at":"2026-01-01T00:00:00Z","ready":true}}

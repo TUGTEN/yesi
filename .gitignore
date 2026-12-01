@@ -1,0 +1,12 @@
+/.pi/
+/result
+/result-*
+/.yesi/
+/bin/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+*.pem
+.DS_Store
