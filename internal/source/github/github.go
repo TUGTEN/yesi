@@ -78,24 +78,24 @@ func New(c Config) (*Provider, error) {
 func (p *Provider) Authenticate(h http.Header, body []byte) (contract.Event, error) {
 	var event contract.Event
 	if len(body) > maxBody {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.InvalidRequest, Message: "invalid webhook body"}
 	}
 	sig := h.Get("X-Hub-Signature-256")
 	if !strings.HasPrefix(sig, "sha256=") {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.Unauthorized, Message: "invalid webhook signature"}
 	}
 	got, err := hex.DecodeString(strings.TrimPrefix(sig, "sha256="))
 	if err != nil || len(got) != sha256.Size {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.Unauthorized, Message: "invalid webhook signature"}
 	}
 	mac := hmac.New(sha256.New, p.secret)
 	mac.Write(body)
 	if !hmac.Equal(got, mac.Sum(nil)) {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.Unauthorized, Message: "invalid webhook signature"}
 	}
 	delivery := h.Get("X-GitHub-Delivery")
 	if delivery == "" || len(delivery) > 128 || strings.ContainsAny(delivery, "\r\n") {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.InvalidRequest, Message: "invalid delivery ID"}
 	}
 	var v struct {
 		Ref, After string
@@ -113,7 +113,7 @@ func (p *Provider) Authenticate(h http.Header, body []byte) (contract.Event, err
 		}
 	}
 	if json.Unmarshal(body, &v) != nil {
-		return event, errInvalid
+		return event, &contract.Problem{Reason: contract.InvalidRequest, Message: "invalid webhook JSON"}
 	}
 	event.DeliveryID = delivery
 	switch h.Get("X-GitHub-Event") {
@@ -122,23 +122,23 @@ func (p *Provider) Authenticate(h http.Header, body []byte) (contract.Event, err
 		return event, nil
 	case "push":
 		if v.Deleted || v.Ref != "refs/heads/main" || !contract.ValidCommit(v.After) {
-			return contract.Event{}, errInvalid
+			return contract.Event{}, &contract.Problem{Reason: contract.Ineligible, Message: "ineligible webhook event"}
 		}
 		event.Kind = contract.Push
 		event.Ref = v.Ref
 		event.Commit = v.After
 	case "release":
 		if v.Action != "published" || v.Release.Draft || v.Release.Prerelease || v.Release.ID <= 0 || v.Release.TagName == "" {
-			return contract.Event{}, errInvalid
+			return contract.Event{}, &contract.Problem{Reason: contract.Ineligible, Message: "ineligible webhook event"}
 		}
 		event.Kind = contract.Release
 		event.ReleaseID = v.Release.ID
 		event.Tag = v.Release.TagName
 	default:
-		return contract.Event{}, errInvalid
+		return contract.Event{}, &contract.Problem{Reason: contract.Ineligible, Message: "ineligible webhook event"}
 	}
 	if v.Repository.ID <= 0 || v.Repository.Fork || v.Installation.ID <= 0 {
-		return contract.Event{}, errInvalid
+		return contract.Event{}, &contract.Problem{Reason: contract.Ineligible, Message: "ineligible webhook event"}
 	}
 	event.RepoID = v.Repository.ID
 	event.InstallationID = v.Installation.ID
@@ -254,7 +254,12 @@ func (p *Provider) Enroll(ctx context.Context, name string, installation int64) 
 	if err != nil {
 		return contract.Repository{}, err
 	}
-	return contract.Repository{ID: v.ID, InstallationID: installation, Name: v.FullName}, nil
+	repo := contract.Repository{ID: v.ID, InstallationID: installation, Name: v.FullName}
+	// Reading public metadata alone does not prove access via this installation.
+	if _, err := p.token(ctx, installation, repo.ID); err != nil {
+		return contract.Repository{}, err
+	}
+	return repo, nil
 }
 func (p *Provider) verified(ctx context.Context, repo contract.Repository) (string, error) {
 	if repo.ID <= 0 || repo.InstallationID <= 0 || !contract.ValidRepoName(repo.Name) {
@@ -283,7 +288,7 @@ func (p *Provider) head(ctx context.Context, repo contract.Repository, token str
 		return contract.Revision{}, err
 	}
 	if !branch.Protected || !contract.ValidCommit(branch.Commit.SHA) {
-		return contract.Revision{}, errInvalid
+		return contract.Revision{}, &contract.Problem{Reason: contract.Ineligible, Message: "main is not a protected commit"}
 	}
 	return contract.Revision{Repository: repo, Commit: branch.Commit.SHA}, nil
 }
@@ -296,14 +301,14 @@ func (p *Provider) Head(ctx context.Context, repo contract.Repository) (contract
 }
 func (p *Provider) Resolve(ctx context.Context, repo contract.Repository, event contract.Event) (contract.Revision, error) {
 	if event.Kind != contract.Push || event.Ref != "refs/heads/main" || !contract.ValidCommit(event.Commit) || event.RepoID != repo.ID || event.InstallationID != repo.InstallationID {
-		return contract.Revision{}, errInvalid
+		return contract.Revision{}, &contract.Problem{Reason: contract.Ineligible, Message: "event is outside the enrolled protected main"}
 	}
 	rev, err := p.Head(ctx, repo)
 	if err != nil {
 		return rev, err
 	}
 	if rev.Commit != event.Commit {
-		return contract.Revision{}, errInvalid
+		return contract.Revision{}, &contract.Problem{Reason: contract.Superseded, Message: "delivery does not match protected main head"}
 	}
 	return rev, nil
 }
