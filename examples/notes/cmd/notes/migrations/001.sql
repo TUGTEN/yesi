@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+INSERT OR IGNORE INTO notes(id, body) VALUES (1, 'synthetic alpha');

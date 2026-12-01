@@ -1,0 +1,6 @@
+package main
+import "testing"
+func TestMigrationFails(t *testing.T) {
+ db, err := openDB(t.TempDir())
+ if err == nil { db.Close(); t.Fatal("expected migration failure") }
+}
