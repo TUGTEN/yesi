@@ -1,24 +1,13 @@
-# Offline NixOS update fixture
+# Offline NixOS update check
 
-The fixture replaces the module's service executable with a labeled synthetic
-Python daemon and writes a synthetic app receipt. It tests the installed normal
-CLI and read-only update behavior, not the real controller or guest isolation.
-The VM creates its own CA certificate and maps api.github.com to loopback; it
-must never contact GitHub. The package must be built with release version 1.4.2
-and a deterministic full revision.
+Run on a local or separately authorized Linux Nix runner:
 
-Proposed flake integration (Linux systems only):
-
-```nix
-nixosModules.default = import ./nix/module.nix;
-checks.${system}.staging-update-vm = import ./test/nixos/staging-update-vm.nix {
-  inherit pkgs;
-  yesiPackage = pkgs.callPackage ./nix/package.nix {
-    src = ./.; releaseVersion = "1.4.2";
-    revision = "0123456789012345678901234567890123456789";
-  };
-};
+```sh
+nix build .#checks.x86_64-linux.staging-update-vm -L
+# On an arm64 runner:
+nix build .#checks.aarch64-linux.staging-update-vm -L
 ```
 
-Alternative direct test call: `import ./test/nixos/staging-update-vm.nix { inherit pkgs yesiPackage; }`.
-On a Linux Nix runner: `nix build .#checks.x86_64-linux.staging-update-vm -L`.
+The VM boots `nixosModules`' service module with the real installed `yesi` and `yesid` package, fixture build metadata (`1.4.2` and a synthetic revision), and runtime-generated fixture credentials. The normal CLI runs as an unprivileged user against a TLS server inside the VM. The VM maps only `api.github.com` to loopback and passes a VM-only certificate to the CLI. The test compares the CLI and daemon versions, running daemon PID/executable, NixOS system generation, and a **synthetic** app receipt across the update request. The fake launchers cannot build or run an application. This does not test guest isolation or the operator's live controller-recovery procedure.
+
+Do not create a real GitHub App or provision a tunnel for this check. See [evidence](../../docs/staging-evidence.md) for whether the VM has been built and run.

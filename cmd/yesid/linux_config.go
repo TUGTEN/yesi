@@ -29,6 +29,9 @@ type linuxConfig struct {
 
 func loadLinuxConfig(path string) (linuxConfig, error) {
 	var cfg linuxConfig
+	if !runtimeOnlyPath(path) {
+		return cfg, fmt.Errorf("config path must be outside the Nix store")
+	}
 	b, err := readPrivateFile(path, 32<<10)
 	if err != nil {
 		return cfg, fmt.Errorf("config must be an absolute path to a private regular file")
@@ -42,6 +45,11 @@ func loadLinuxConfig(path string) (linuxConfig, error) {
 	for _, p := range []string{cfg.StateDir, cfg.GitHubPrivateKeyFile, cfg.WebhookSecretFile, cfg.BuilderLauncher, cfg.RuntimeLauncher} {
 		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
 			return cfg, fmt.Errorf("Linux paths must be clean absolute paths")
+		}
+	}
+	for _, p := range []string{cfg.GitHubPrivateKeyFile, cfg.WebhookSecretFile} {
+		if !runtimeOnlyPath(p) {
+			return cfg, fmt.Errorf("credential paths must be outside the Nix store")
 		}
 	}
 	if len(filepath.Join(cfg.StateDir, "observer.sock")) >= 104 {
@@ -78,4 +86,14 @@ func loadLinuxConfig(path string) (linuxConfig, error) {
 		return cfg, fmt.Errorf("invalid explicit loopback routes")
 	}
 	return cfg, nil
+}
+
+func runtimeOnlyPath(path string) bool {
+	inStore := func(p string) bool { return p == "/nix/store" || strings.HasPrefix(p, "/nix/store/") }
+	if !filepath.IsAbs(path) || inStore(filepath.Clean(path)) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	// A missing file is reported by the bounded private-file reader.
+	return err != nil || !inStore(resolved)
 }

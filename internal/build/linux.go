@@ -46,21 +46,31 @@ var _ contract.Builder = (*Linux)(nil)
 var storeRoot = regexp.MustCompile(`^/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+$`)
 var entryName = regexp.MustCompile(`^bin/[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
+// LinuxExportLimit is the maximum transfer size accepted by either adapter.
+const LinuxExportLimit int64 = 128 << 20
+
+func validLinuxTarget(target string) bool {
+	return target == "x86_64-linux" || target == "aarch64-linux"
+}
+
 // NewLinux accepts only an operator-pinned launcher or a trusted typed runner.
 func NewLinux(c LinuxConfig) (*Linux, error) {
-	if c.Repo.ID <= 0 || c.Repo.InstallationID <= 0 || !contract.ValidRepoName(c.Repo.Name) || (c.TargetSystem != "x86_64-linux" && c.TargetSystem != "aarch64-linux") || !filepath.IsAbs(c.ArtifactDir) || (c.Runner == nil && !filepath.IsAbs(c.Launcher)) || (c.Runner != nil && c.Launcher != "") {
+	if c.Repo.ID <= 0 || c.Repo.InstallationID <= 0 || !contract.ValidRepoName(c.Repo.Name) || !filepath.IsAbs(c.ArtifactDir) || (c.Runner == nil && !filepath.IsAbs(c.Launcher)) || (c.Runner != nil && c.Launcher != "") {
 		return nil, errors.New("invalid linux builder configuration")
 	}
 	if c.MaxSourceBytes == 0 {
 		c.MaxSourceBytes = 256 << 20
 	}
+	if !validLinuxTarget(c.TargetSystem) {
+		return nil, errors.New("invalid Linux target")
+	}
 	if c.MaxExportBytes == 0 {
-		c.MaxExportBytes = 128 << 20
+		c.MaxExportBytes = LinuxExportLimit
 	}
 	if c.Timeout == 0 {
 		c.Timeout = 30 * time.Minute
 	}
-	if c.MaxSourceBytes < 1 || c.MaxExportBytes < 1 || c.Timeout < 0 {
+	if c.MaxSourceBytes < 1 || c.MaxExportBytes < 1 || c.MaxExportBytes > LinuxExportLimit || c.Timeout < 0 {
 		return nil, errors.New("invalid limits")
 	}
 	c.ArtifactDir = filepath.Clean(c.ArtifactDir)
@@ -265,27 +275,61 @@ func (l *Linux) Available(ctx context.Context, a contract.Artifact) (bool, error
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	_, ok := verifyLinuxArtifact(l.c.ArtifactDir, l.c.Repo.ID, l.c.TargetSystem, a, l.c.MaxExportBytes)
+	return ok && ctx.Err() == nil, ctx.Err()
+}
+
+// VerifyLinuxArtifact checks the exact, immutable export and its private root
+// binding at the adapter boundary. It does not parse Nix exports on the host.
+func VerifyLinuxArtifact(dir string, app contract.App, a contract.Artifact) (string, bool) {
+	return verifyLinuxArtifact(dir, app.Repository.ID, app.TargetSystem, a, LinuxExportLimit)
+}
+
+func verifyLinuxArtifact(dir string, repoID int64, target string, a contract.Artifact, max int64) (string, bool) {
 	m := a.Manifest
-	if m.Version != 1 || m.RepoID != l.c.Repo.ID || m.TargetSystem != l.c.TargetSystem || m.Class != contract.LinuxGuest || !m.TestsPassed || !contract.ValidCommit(m.Commit) || !contract.ValidDigest(m.LockDigest) || !contract.ValidDigest(m.Digest) || !entryName.MatchString(m.Entrypoint) || a.Location != filepath.Join(l.c.ArtifactDir, strings.TrimPrefix(m.Digest, "sha256:")) {
-		return false, nil
+	if !filepath.IsAbs(dir) || repoID <= 0 || !validLinuxTarget(target) || m.Version != contract.ManifestVersion ||
+		m.RepoID != repoID || m.TargetSystem != target || m.Class != contract.LinuxGuest || !m.TestsPassed ||
+		!contract.ValidCommit(m.Commit) || !contract.ValidDigest(m.LockDigest) || !contract.ValidDigest(m.Digest) ||
+		!entryName.MatchString(m.Entrypoint) || a.Location != filepath.Join(dir, strings.TrimPrefix(m.Digest, "sha256:")) {
+		return "", false
 	}
-	sum, err := boundedDigest(a.Location, l.c.MaxExportBytes)
-	if err != nil || sum != m.Digest {
-		return false, nil
+	if sum, err := publishedDigest(a.Location, max); err != nil || sum != m.Digest {
+		return "", false
 	}
-	info, err := os.Lstat(a.Location + ".root")
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 512 {
-		return false, nil
+	rootPath := a.Location + ".root"
+	if !immutableFile(rootPath, 256) {
+		return "", false
 	}
-	root, err := os.ReadFile(a.Location + ".root")
-	if err != nil || !strings.HasSuffix(string(root), "\n") || !storeRoot.MatchString(strings.TrimSuffix(string(root), "\n")) {
-		return false, nil
+	f, err := os.Open(rootPath)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 257))
+	root, newline := strings.CutSuffix(string(data), "\n")
+	if err != nil || len(data) > 256 || !newline || !storeRoot.MatchString(root) {
+		return "", false
 	}
 	record, _ := json.Marshal(struct {
 		Manifest contract.ArtifactManifest
 		Root     string
-	}{m, strings.TrimSuffix(string(root), "\n")})
-	path := filepath.Join(l.c.ArtifactDir, "linux-manifest-"+strings.TrimPrefix(digestBytes(record), "sha256:"))
-	got, err := boundedDigest(path, int64(len(record)))
-	return err == nil && got == digestBytes(record), nil
+	}{m, root})
+	sum := digestBytes(record)
+	path := filepath.Join(dir, "linux-manifest-"+strings.TrimPrefix(sum, "sha256:"))
+	if got, err := publishedDigest(path, int64(len(record))); err != nil || got != sum {
+		return "", false
+	}
+	return root, true
+}
+
+func publishedDigest(path string, max int64) (string, error) {
+	if !immutableFile(path, max) {
+		return "", errors.New("published file is not immutable or exceeded its bound")
+	}
+	return boundedDigest(path, max)
+}
+
+func immutableFile(path string, max int64) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0222 == 0 && info.Size() > 0 && info.Size() <= max
 }

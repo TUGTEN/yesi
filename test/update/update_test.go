@@ -45,6 +45,10 @@ func newFixture(t *testing.T, status int, body string, delay bool) *fixture {
 		f.mu.Lock()
 		f.requests = append(f.requests, r.Method+" "+r.URL.RequestURI())
 		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if delay {
 			select {
 			case <-time.After(4 * time.Second):
@@ -85,7 +89,11 @@ const profile = `(version 1) (allow default) (deny network-outbound) (allow netw
 
 func build(t *testing.T, dir, version string, tagged bool) string {
 	t.Helper()
-	binary := filepath.Join(dir, "yesi-"+version)
+	mode := "production"
+	if tagged {
+		mode = "fixture"
+	}
+	binary := filepath.Join(dir, "yesi-"+mode+"-"+version)
 	args := []string{"build", "-mod=vendor", "-buildvcs=false"}
 	if tagged {
 		args = append(args, "-tags", "yesi_update_test")
@@ -181,6 +189,7 @@ func TestUpdateSubprocess(t *testing.T) {
 		{"draft", 200, metadata("1.5.0", true, false), "no_stable_release", nil, 0, false},
 		{"prerelease", 200, metadata("1.5.0-rc.1", false, true), "no_stable_release", nil, 0, false},
 		{"malformed", 200, `{"tag_name":"1.5.0"}`, "error", nil, 4, false},
+		{"rate-limit", 429, "", "error", nil, 6, false},
 		{"timeout", 200, metadata("1.5.0", false, false), "error", nil, 5, true},
 	}
 	for _, tc := range cases {
@@ -219,6 +228,7 @@ func TestUpdateSubprocess(t *testing.T) {
 		for _, args := range [][]string{{"status", "--json"}, {"wait"}, {"unknown"}} {
 			run(t, sandbox, stable, home, cwd, f.server.URL, args...)
 		}
+		jsonResult(t, run(t, sandbox, stable, home, cwd, f.server.URL, "update", "--json", "unexpected"), 2, "error", "1.4.2", nil)
 		if len(f.log()) != 1 {
 			t.Fatalf("ordinary commands queried releases: %v", f.log())
 		}

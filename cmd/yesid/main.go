@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/yesi-dev/yesi/internal/build"
+	"github.com/yesi-dev/yesi/internal/buildinfo"
 	"github.com/yesi-dev/yesi/internal/transport"
 )
 
@@ -25,7 +26,7 @@ func main() {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 1 && args[0] == "--version" {
-		_, err := fmt.Fprintln(out, "yesid 0.1.0-dev")
+		_, err := fmt.Fprint(out, buildinfo.String("yesid"))
 		return err
 	}
 	if len(args) == 2 && args[0] == "source-digest" {
@@ -45,6 +46,23 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return transport.Bridge(ctx, *socket, os.Stdin, out)
 	}
+	if len(args) > 0 && args[0] == "serve-linux" {
+		flags := flag.NewFlagSet("serve-linux", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		path := flags.String("config", "", "private staging configuration file")
+		state := flags.String("state-dir", "", "required state directory (host policy)")
+		if flags.Parse(args[1:]) != nil || *path == "" || flags.NArg() != 0 {
+			return fmt.Errorf("usage: yesid serve-linux --config /absolute/config.json [--state-dir /absolute/state]")
+		}
+		cfg, err := loadLinuxConfig(*path)
+		if err != nil {
+			return err
+		}
+		if *state != "" && cfg.StateDir != *state {
+			return fmt.Errorf("state_dir does not match host policy")
+		}
+		return serveLinux(ctx, cfg, composeLinux)
+	}
 	if len(args) > 0 && args[0] == "serve-dev" {
 		flags := flag.NewFlagSet("serve-dev", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
@@ -58,5 +76,5 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return serveDev(ctx, cfg)
 	}
-	return fmt.Errorf("expected serve-dev --config, source-digest DIR, or --version")
+	return fmt.Errorf("expected serve-linux --config, serve-dev --config, control, source-digest DIR, or --version")
 }

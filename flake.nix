@@ -21,21 +21,32 @@
 
       packages = eachSystem (system:
         let pkgs = pkgsFor system; in {
-          default = pkgs.buildGoModule {
-            pname = "yesi";
-            version = "0.1.0-dev";
-            src = ./.;
-            subPackages = [ "cmd/yesi" "cmd/yesid" ];
-            vendorHash = null;
-            env.CGO_ENABLED = "1";
-            checkPhase = ''
-              runHook preCheck
-              go test -mod=vendor ./...
-              runHook postCheck
-            '';
+          default = pkgs.callPackage ./nix/package.nix {
+            src = self.outPath;
+            revision = self.rev or "unknown";
           };
         });
 
-      checks = eachSystem (system: { inherit (self.packages.${system}) default; });
+      nixosModules.default = { lib, pkgs, ... }: {
+        imports = [ ./nix/module.nix ];
+        services.yesi.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      };
+      nixosModules.builder-guest = import ./nix/builder/profile.nix;
+
+      checks = eachSystem (system:
+        let
+          pkgs = pkgsFor system;
+          fixtureRevision = "0123456789012345678901234567890123456789";
+        in { inherit (self.packages.${system}) default; }
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          staging-update-vm = import ./test/nixos/staging-update-vm.nix {
+            inherit pkgs fixtureRevision;
+            yesiPackage = pkgs.callPackage ./nix/package.nix {
+              src = self.outPath;
+              releaseVersion = "1.4.2";
+              revision = fixtureRevision;
+            };
+          };
+        });
     };
 }

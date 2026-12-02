@@ -1,5 +1,7 @@
 # Next session: ship the first Linux staging milestone
 
+> See the [implementation evidence and remaining gates](staging-evidence.md) before resuming. This handoff describes the original scope.
+
 **Start in the existing Mac checkout.** Deliver two independent changes: `yesi update` tells the operator when a newer CLI is available; a protected app push deploys synthetic notes to NixOS staging. Prove that checking for an update changes nothing, and that an administrator can replace a broken controller even when `yesid` is down. This is implementation approval, **not** permission to publish a release, use credentials, change DNS or deploy to an unnamed server.
 
 ## 1. Save the starting point before splitting the work

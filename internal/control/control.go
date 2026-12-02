@@ -18,26 +18,48 @@ import (
 )
 
 type Controller struct {
-	db       *sql.DB
-	provider contract.Provider
-	builder  contract.Builder
-	host     contract.Host
-	app      contract.App
-	mu       sync.Mutex
-	run      sync.Mutex
+	db         *sql.DB
+	provider   contract.Provider
+	builder    contract.Builder
+	host       contract.Host
+	app        contract.App
+	buildClass contract.BuildClass
+	mu         sync.Mutex
+	run        sync.Mutex
 }
 
 var _ contract.Control = (*Controller)(nil)
 
 // New pins the sole permitted development enrollment. The caller owns db and adapters.
 func New(db *sql.DB, provider contract.Provider, builder contract.Builder, host contract.Host, app contract.App) (*Controller, error) {
+	return newController(db, provider, builder, host, app, "")
+}
+
+// NewStaging pins a single Linux guest environment. It does not authorize
+// production or the development convenience of building on enrollment.
+func NewStaging(db *sql.DB, provider contract.Provider, builder contract.Builder, host contract.Host, app contract.App) (*Controller, error) {
+	if (app.TargetSystem != "x86_64-linux" && app.TargetSystem != "aarch64-linux") || app.ProductionURL != "" {
+		return nil, errors.New("Linux staging requires a Linux target and no production route")
+	}
+	return newController(db, provider, builder, host, app, contract.LinuxGuest)
+}
+
+func newController(db *sql.DB, provider contract.Provider, builder contract.Builder, host contract.Host, app contract.App, class contract.BuildClass) (*Controller, error) {
 	if db == nil || provider == nil || builder == nil || host == nil || !contract.ValidSlug(app.Slug) || app.Repository.ID <= 0 || app.Repository.InstallationID <= 0 || !contract.ValidRepoName(app.Repository.Name) || app.TargetSystem == "" || !validURL(app.StagingURL) || (app.ProductionURL != "" && (!validURL(app.ProductionURL) || app.StagingURL == app.ProductionURL)) {
 		return nil, errors.New("invalid development configuration")
 	}
 	if err := store.Init(db); err != nil {
 		return nil, errors.New("state initialization failed")
 	}
-	return &Controller{db: db, provider: provider, builder: builder, host: host, app: app}, nil
+	return &Controller{db: db, provider: provider, builder: builder, host: host, app: app, buildClass: class}, nil
+}
+
+func (c *Controller) acceptsArtifact(m contract.ArtifactManifest, commit string) bool {
+	validClass := m.Class == contract.DevFixture || m.Class == contract.LinuxGuest
+	return validClass && (c.buildClass == "" || m.Class == c.buildClass) &&
+		m.Version == contract.ManifestVersion && m.RepoID == c.app.Repository.ID && m.Commit == commit &&
+		m.TargetSystem == c.app.TargetSystem && contract.ValidDigest(m.Digest) && contract.ValidDigest(m.LockDigest) &&
+		m.TestsPassed && m.Entrypoint != ""
 }
 func validURL(s string) bool {
 	u, e := url.Parse(s)
@@ -48,6 +70,9 @@ func (c *Controller) enrolled(ctx context.Context) bool {
 	return c.db.QueryRowContext(ctx, `SELECT count(*) FROM apps WHERE slug=? AND repo_id=? AND installation=? AND name=? AND staging_url=? AND production_url=? AND target=?`, c.app.Slug, c.app.Repository.ID, c.app.Repository.InstallationID, c.app.Repository.Name, c.app.StagingURL, c.app.ProductionURL, c.app.TargetSystem).Scan(&n) == nil && n == 1
 }
 func (c *Controller) enroll(ctx context.Context, r contract.Request) contract.Reply {
+	if c.buildClass == contract.LinuxGuest && r.BuildNow {
+		return contract.Failure(contract.Ineligible, "staging builds require a protected push")
+	}
 	if !strings.EqualFold(r.Repo, c.app.Repository.Name) || (r.App != "" && r.App != c.app.Slug) || (r.Installation != 0 && r.Installation != c.app.Repository.InstallationID) {
 		return contract.Failure(contract.Unauthorized, "repository is not configured")
 	}
@@ -221,18 +246,18 @@ func (c *Controller) Run(ctx context.Context) error {
 		return errors.New("worker already running")
 	}
 	defer c.run.Unlock()
-	rows, err := c.db.QueryContext(ctx, `SELECT id,operation,artifact FROM jobs WHERE state='running'`)
+	rows, err := c.db.QueryContext(ctx, `SELECT id,operation,artifact,commit_sha FROM jobs WHERE state='running'`)
 	if err != nil {
 		return errors.New("state unavailable")
 	}
 	type pending struct {
-		id           int64
-		op, artifact string
+		id                   int64
+		op, artifact, commit string
 	}
 	var interrupted []pending
 	for rows.Next() {
 		var p pending
-		if err = rows.Scan(&p.id, &p.op, &p.artifact); err != nil {
+		if err = rows.Scan(&p.id, &p.op, &p.artifact, &p.commit); err != nil {
 			rows.Close()
 			return errors.New("state unavailable")
 		}
@@ -252,7 +277,7 @@ func (c *Controller) Run(ctx context.Context) error {
 		}
 		r, e := c.host.Status(ctx, p.op)
 		var m contract.ArtifactManifest
-		if e == nil && json.Unmarshal([]byte(p.artifact), &m) == nil && r.OperationID == p.op && r.App == c.app.Slug && r.Env == contract.Staging && r.Commit == m.Commit && r.Digest == m.Digest && r.Generation > 0 && r.Phase == contract.Active {
+		if e == nil && json.Unmarshal([]byte(p.artifact), &m) == nil && c.acceptsArtifact(m, p.commit) && r.OperationID == p.op && r.App == c.app.Slug && r.Env == contract.Staging && r.Commit == m.Commit && r.Digest == m.Digest && r.Generation > 0 && r.Phase == contract.Active {
 			started := time.Now()
 			o, probeErr := c.host.Probe(ctx, r)
 			if probeErr == nil && o.Receipt == r && o.Ready && !o.CheckedAt.Before(started) {
@@ -347,14 +372,19 @@ func (c *Controller) process(ctx context.Context, id int64, e contract.Event) er
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
-	if err == nil && json.Unmarshal([]byte(raw), &artifact.Manifest) == nil {
+	if err == nil && json.Unmarshal([]byte(raw), &artifact.Manifest) == nil && c.acceptsArtifact(artifact.Manifest, e.Commit) {
 		artifact.Location = location
 		ok, e2 := c.builder.Available(ctx, artifact)
 		if e2 != nil || !ok {
 			artifact = contract.Artifact{}
 		}
+	} else {
+		artifact = contract.Artifact{}
 	}
 	if artifact.Manifest.Version == 0 {
+		if _, err = c.db.ExecContext(ctx, `UPDATE jobs SET artifact='',location='' WHERE id=? AND artifact!=''`, id); err != nil {
+			return err
+		}
 		dir, e2 := os.MkdirTemp("", "yesi-source-")
 		if e2 != nil {
 			return c.set(ctx, id, "failed", "source preparation failed")
@@ -369,8 +399,7 @@ func (c *Controller) process(ctx context.Context, id int64, e contract.Event) er
 			return c.retry(ctx, id)
 		}
 		artifact, e2 = c.builder.Build(ctx, contract.BuildRequest{App: c.app, Revision: rev, SourceDir: dir}, func(string) {})
-		m := artifact.Manifest
-		if e2 != nil || m.Version != contract.ManifestVersion || m.RepoID != rev.Repository.ID || m.Commit != rev.Commit || m.TargetSystem != c.app.TargetSystem || !contract.ValidDigest(m.Digest) || !contract.ValidDigest(m.LockDigest) || !m.TestsPassed || (m.Class != contract.DevFixture && m.Class != contract.LinuxGuest) || m.Entrypoint == "" {
+		if e2 != nil || !c.acceptsArtifact(artifact.Manifest, rev.Commit) {
 			return c.set(ctx, id, "failed", "build failed")
 		}
 	}
@@ -652,7 +681,7 @@ func (c *Controller) checkWait(ctx context.Context, r contract.Request) (contrac
 	}
 	if r.Verb == contract.WaitBuild && raw != "" {
 		var m contract.ArtifactManifest
-		if json.Unmarshal([]byte(raw), &m) != nil {
+		if json.Unmarshal([]byte(raw), &m) != nil || !c.acceptsArtifact(m, r.Commit) {
 			return contract.Failure(contract.InternalError, "artifact unavailable"), true
 		}
 		ok, err := c.builder.Available(ctx, contract.Artifact{Manifest: m, Location: location})

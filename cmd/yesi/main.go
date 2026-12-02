@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yesi-dev/yesi/internal/buildinfo"
 	"github.com/yesi-dev/yesi/internal/contract"
 	"github.com/yesi-dev/yesi/internal/transport"
 )
@@ -37,6 +38,13 @@ func code(r contract.Reason) int {
 }
 func output(w io.Writer, reply contract.Reply) { json.NewEncoder(w).Encode(reply) }
 func run(args []string, out, errout io.Writer) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Fprint(out, buildinfo.String("yesi"))
+		return 0
+	}
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdate(args[1:], out, errout)
+	}
 	jsonMode := false
 	for _, a := range args {
 		if a == "--json" || a == "-json" {
@@ -53,7 +61,7 @@ func run(args []string, out, errout io.Writer) int {
 		return code(reason)
 	}
 	if len(args) == 0 {
-		return fail(contract.InvalidRequest, "expected enroll, status, logs, wait, or dashboard")
+		return fail(contract.InvalidRequest, "expected enroll, status, logs, wait, dashboard, update, or --version")
 	}
 	if args[0] == "dashboard" {
 		return runDashboard(args[1:], out, errout)

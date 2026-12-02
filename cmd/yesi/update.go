@@ -27,6 +27,9 @@ type releaseVersion struct {
 }
 
 func parseReleaseVersion(s string) (releaseVersion, bool) {
+	if len(s) > 256 {
+		return releaseVersion{}, false
+	}
 	m := semverPattern.FindStringSubmatch(s)
 	if m == nil {
 		return releaseVersion{}, false
@@ -111,10 +114,7 @@ func runUpdate(args []string, out, errout io.Writer) int {
 		message = "invalid update arguments"
 	} else {
 		v, ok := parseReleaseVersion(installed)
-		if !ok {
-			code = 4
-			message = "could not check: invalid installed version"
-		} else if v.prerelease != "" {
+		if !ok || v.prerelease != "" {
 			result.Status = "development"
 		} else {
 			var latest *releaseVersion
@@ -142,7 +142,16 @@ func runUpdate(args []string, out, errout io.Writer) int {
 	} else if result.Status == "available" {
 		fmt.Fprintf(out, "yesi %s is available (installed: %s)\nhttps://github.com/TUGTEN/yesi/releases\nUpdate your CLI pin.\n", *result.Latest, installed)
 	} else {
-		fmt.Fprintln(out, strings.ReplaceAll(result.Status, "_", " "))
+		switch result.Status {
+		case "current":
+			fmt.Fprintf(out, "yesi %s is the latest stable release.\n", installed)
+		case "ahead":
+			fmt.Fprintf(out, "Installed yesi %s is newer than the latest stable release (%s).\n", installed, *result.Latest)
+		case "development":
+			fmt.Fprintln(out, "Installed yesi has no comparable stable version.")
+		case "no_stable_release":
+			fmt.Fprintln(out, "No stable yesi release is published.")
+		}
 	}
 	return code
 }
@@ -153,7 +162,12 @@ func fetchLatestRelease() (*releaseVersion, string, int) {
 	if err != nil {
 		return nil, "error", 4
 	}
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{}).DialContext}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "yesi-update")
+	transport := &http.Transport{
+		DialContext:            (&net.Dialer{}).DialContext,
+		MaxResponseHeaderBytes: 64 << 10,
+	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
