@@ -37,7 +37,10 @@ type LinuxConfig struct {
 	MaxSourceBytes, MaxExportBytes      int64
 	Timeout                             time.Duration
 }
-type Linux struct{ c LinuxConfig }
+type Linux struct {
+	c         LinuxConfig
+	buildSlot chan struct{}
+}
 
 var _ contract.Builder = (*Linux)(nil)
 var storeRoot = regexp.MustCompile(`^/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+$`)
@@ -52,7 +55,7 @@ func NewLinux(c LinuxConfig) (*Linux, error) {
 		c.MaxSourceBytes = 256 << 20
 	}
 	if c.MaxExportBytes == 0 {
-		c.MaxExportBytes = 2 << 30
+		c.MaxExportBytes = 128 << 20
 	}
 	if c.Timeout == 0 {
 		c.Timeout = 30 * time.Minute
@@ -71,7 +74,7 @@ func NewLinux(c LinuxConfig) (*Linux, error) {
 	if c.Runner == nil {
 		c.Runner = executableRunner(c.Launcher)
 	}
-	return &Linux{c}, nil
+	return &Linux{c: c, buildSlot: make(chan struct{}, 1)}, nil
 }
 
 type executableRunner string
@@ -186,6 +189,12 @@ func (l *Linux) Build(ctx context.Context, req contract.BuildRequest, log contra
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.c.Timeout)
 	defer cancel()
+	select {
+	case l.buildSlot <- struct{}{}:
+		defer func() { <-l.buildSlot }()
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	}
 	tmp, err := os.MkdirTemp(l.c.ArtifactDir, ".job-")
 	if err != nil {
 		return zero, err

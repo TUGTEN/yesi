@@ -113,3 +113,30 @@ func TestLinuxRejectsConfigurationAndSource(t *testing.T) {
 		t.Fatal("source limit")
 	}
 }
+
+func TestLinuxDefaultExportLimit(t *testing.T) {
+	repo := contract.Repository{ID: 1, InstallationID: 2, Name: "fixture/notes"}
+	l, err := NewLinux(LinuxConfig{Repo: repo, TargetSystem: "x86_64-linux", ArtifactDir: filepath.Join(t.TempDir(), "artifacts"), Runner: &linuxFake{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.c.MaxExportBytes != 128<<20 {
+		t.Fatalf("default export limit = %d", l.c.MaxExportBytes)
+	}
+}
+
+func TestLinuxBuildSlotCancellation(t *testing.T) {
+	repo := contract.Repository{ID: 1, InstallationID: 2, Name: "fixture/notes"}
+	l, err := NewLinux(LinuxConfig{Repo: repo, TargetSystem: "x86_64-linux", ArtifactDir: filepath.Join(t.TempDir(), "artifacts"), Runner: &linuxFake{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.buildSlot <- struct{}{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := contract.BuildRequest{App: contract.App{Repository: repo, TargetSystem: "x86_64-linux"}, Revision: contract.Revision{Repository: repo, Commit: strings.Repeat("a", 40)}}
+	if _, err := l.Build(ctx, req, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation waiting for slot, got %v", err)
+	}
+	<-l.buildSlot
+}
