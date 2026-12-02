@@ -373,6 +373,14 @@ func (p *Provider) Fetch(ctx context.Context, rev contract.Revision, dest string
 		}
 		total += h.Size
 		name := strings.TrimSuffix(h.Name, "/")
+		// git archive starts with a global PAX commit comment; it is metadata,
+		// not a member of the exported tree. Accept only this specific header.
+		if h.Typeflag == tar.TypeXGlobalHeader {
+			if count != 1 || h.Name != "pax_global_header" || len(h.PAXRecords) != 1 || h.PAXRecords["comment"] != rev.Commit {
+				return errInvalid
+			}
+			continue
+		}
 		parts := strings.Split(name, "/")
 		if len(parts) == 0 || parts[0] == "" || parts[0] == "." || parts[0] == ".." {
 			return errInvalid
@@ -432,7 +440,7 @@ func (p *Provider) Fetch(ctx context.Context, rev contract.Revision, dest string
 			return errInvalid
 		}
 	}
-	if _, err = io.Copy(io.Discard, uncompressed); err != nil || uncompressed.N <= 0 || compressed.N <= 0 || count == 0 {
+	if _, err = io.Copy(io.Discard, uncompressed); err != nil || uncompressed.N <= 0 || compressed.N <= 0 || root == "" {
 		return errInvalid
 	}
 	return nil

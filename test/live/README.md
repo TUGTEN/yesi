@@ -1,6 +1,6 @@
 # Mac dev edge: real GitHub push to Cloudflare
 
-**Live gate: not run.** The local app is a trusted native fixture, not a sandbox or a Linux artifact. Reviewed source runs with the daemon user’s filesystem privileges; use synthetic data, a dedicated test login if possible, and no production credentials accessible to it.
+**Live gate: [passed on 2026-12-02](evidence.md#real-mac-edge--2026-12-02).** The local app is a trusted native fixture, not a sandbox or a Linux artifact. Reviewed source runs with the daemon user’s filesystem privileges; use synthetic data, a dedicated test login if possible, and no production credentials accessible to it.
 
 ## Prerequisites and offline checks
 

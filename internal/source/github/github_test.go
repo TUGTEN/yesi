@@ -129,6 +129,10 @@ func archive(t *testing.T, name string, typ byte) string {
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)
+	// GitHub codeload prepends git archive's commit metadata before the tree.
+	if err := tw.WriteHeader(&tar.Header{Name: "pax_global_header", Typeflag: tar.TypeXGlobalHeader, PAXRecords: map[string]string{"comment": strings.Repeat("a", 40)}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := tw.WriteHeader(&tar.Header{Name: name, Typeflag: typ, Mode: 0644, Size: 3}); err != nil {
 		t.Fatal(err)
 	}
