@@ -53,7 +53,10 @@ func run(args []string, out, errout io.Writer) int {
 		return code(reason)
 	}
 	if len(args) == 0 {
-		return fail(contract.InvalidRequest, "expected enroll, status, logs, or wait")
+		return fail(contract.InvalidRequest, "expected enroll, status, logs, wait, or dashboard")
+	}
+	if args[0] == "dashboard" {
+		return runDashboard(args[1:], out, errout)
 	}
 	verb := args[0]
 	args = args[1:]

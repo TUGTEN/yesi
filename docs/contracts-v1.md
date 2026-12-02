@@ -21,6 +21,14 @@ Executable types live in [internal/contract](../internal/contract). The root age
 - **Control:** one bounded JSON request on stdin and one JSON reply on stdout, with strict field validation and EOF. Derive grants from trusted local configuration, not request fields. `app` or canonical GitHub `repo` identifies a registered app; enrollment accepts both, and an omitted installation ID means use the single configured dev installation if available. A log cursor supports follow by issuing more bounded requests, not arbitrary execution. Wait deadlines are milliseconds and are bounded by the server. Errors use `problem.reason`, never credentials or adapter internals.
 - **Readiness:** the controller consults host state and makes a fresh generation-specific probe; a database row is not proof of live health. Build success is separate from all activation outcomes.
 
+## Lifecycle boundary: current and planned
+
+The `Host` methods above are the current executable contract, not an implemented generic VM manager. yesi owns guest and deployed-process creation, supervision, restart and retirement; platform launch and systemd are delegated mechanisms. Operator host Nix authorizes storage, networking, images and limits once, without a per-enrollment host rebuild. Independent host administration and explicit data recovery authorization remain outside ordinary deployment.
+
+The durable identity is app + environment, including its retained data and endpoint. A deployment selects a tested content digest; operation receipt, generation and fresh exact probe distinguish serving observation from desired state. Neither stop, replacement nor `Abort` implicitly deletes or restores data. An ambiguous result blocks; never replay a migration blindly.
+
+Future typed **ensure**, **stop** and **reconcile** are design semantics, not current `Host` methods: ensure converges an authorized environment using its retained data and selected digest without duplicate activation; stop closes traffic and stops process/guest while retaining identity, data, endpoint and receipts; reconcile compares durable desired state with observed identity and receipts after restart, blocks on ambiguity, and requires a fresh probe before reporting healthy. They must preserve the existing prepare/probe/confirm protocol and shared lock; see the [host-neutral conformance matrix and named-host gates](implementation-plan.md#lifecycle-design-and-host-neutral-acceptance-plan). Fakes cannot prove VM isolation or overhead. NixOS/KVM is the first target; the Mac remains a reviewed native fixture only.
+
 ## Baseline validation
 
 The lock pins Nixpkgs for Darwin and Linux and a separate Nixpkgs revision for Intel Darwin; it was seeded from an existing lock. The pinned, vendored SQLite driver uses CGO; package checks run the Go tests. Nix must still be exercised on both platforms.

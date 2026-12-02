@@ -1,12 +1,12 @@
 # Go on Nix for yesi
 
-## Server: choose microvm.nix if KVM is available
+## Server: target NixOS/KVM first
 
-Assuming the server runs NixOS and the runtime account can open `/dev/kvm`, use [microvm.nix](https://microvm-nix.github.io/microvm.nix/) for v1. `systemd-nspawn` is cheaper at idle because it shares the host kernel; it is not the preferred boundary when isolation is a requirement. Run one persistent VM per app/environment that needs isolation from the others. Measure idle RAM with both staging and production running. You can stop staging when it is unused if staging does not need to stay online.
+NixOS/KVM is the first target; verify `/dev/kvm` as the intended service account on a named, authorized host. [microvm.nix](https://microvm-nix.github.io/microvm.nix/) is a possible launch mechanism, not a VMM decision or evidence of isolation. Having Nix alone does not establish VM isolation. `systemd-nspawn` shares the host kernel and is not the preferred boundary when VM isolation is required. The initial design uses one disposable builder at a time and one warm runtime guest per active app/environment; this is not a measurement. Measure idle RAM with both staging and production running. You can stop staging when it is unused if staging does not need to stay online.
 
 Keep two distinct flake roles:
 
-- **Infrastructure flake:** provision the host, Cloudflare Tunnel, yesi, a disposable builder profile and app guests. Each guest has its own non-root service, secrets, private endpoint and [persistent block volume](https://microvm-nix.github.io/microvm.nix/shares.html). Pin Nixpkgs, microvm.nix and yesi. Do not share the host Nix daemon socket or writable store with any guest.
+- **Infrastructure flake:** provision the host, Cloudflare Tunnel, yesi and authorized builder/runtime profiles, storage, networking, images and limits once. yesi creates, supervises, restarts and retires guests and their deployed processes within that policy; enrollment requires no host flake edit or NixOS rebuild. Each guest has its own non-root service, secrets, private endpoint and [persistent block volume](https://microvm-nix.github.io/microvm.nix/shares.html). Pin Nixpkgs, yesi and the selected launch mechanism. Do not share the host Nix daemon socket or writable store with any guest.
 - **App flake:** the single recipe for development, build and tests. The server evaluates it only in the disposable build VM; it cannot provision the host or decide who deploys. See the [v1 spec](implementation-plan.md) for the complete contract.
 
 ### What happens on a push
@@ -15,7 +15,7 @@ Keep two distinct flake roles:
 2. Build and test the source's locked flake in a disposable build VM **on the server**. Prewarm the guest image and trusted pinned inputs. Vendored Go dependencies avoid a module-network fetch. No secrets, app data or host Nix socket enter the builder.
 3. Record the package/closure digest and deliver it to staging; check that the requested generation is ready. A published GitHub Release deploys that exact previously healthy Linux artifact to production without rebuilding.
 
-Keep the app VMs running across releases. Install the artifact in a guest release directory controlled by the deploy mechanism and restart only the app's systemd service. The app must not be able to rewrite installed releases. This keeps app guest boot time out of the deploy path; it does not promise zero downtime for a single SQLite writer. Pin the runtime policy in the infra flake and do not fall back to a host build if the build VM fails to start.
+Keep the app VMs running across releases. yesi selects the tested artifact digest and directs installation into a protected guest release directory and process restart; guest systemd may implement supervision without owning the lifecycle decision. The app must not be able to rewrite installed releases. This keeps app guest boot time out of the deploy path; it does not promise zero downtime for a single SQLite writer. Pin the runtime policy in the infra flake and do not fall back to a host build if the build VM fails to start.
 
 ## App: one Go module at the repository root
 
@@ -32,7 +32,7 @@ notes/
   vendor/                         # if choosing offline builds
 ```
 
-`internal/` and the subpackages are optional; don't create empty layers in a tiny app. Keep `main` thin, use `go:embed` for files that should ship with the binary, and store the database and uploads under the runtime `DATA_DIR`, not in the checkout. Read the listen address from `LISTEN_ADDR` and implement a readiness endpoint such as `/readyz`. Keep secrets and live data out of Git and the Nix store.
+`internal/` and the subpackages are optional; don't create empty layers in a tiny app. Keep `main` thin, use `go:embed` for files that should ship with the binary, and store the database and uploads under the runtime `DATA_DIR`, not in the checkout. Read the listen address from `LISTEN_ADDR` and implement the readiness endpoint `/readyz`. No `yesi.lib`, custom flake output, JSON manifest or repository-owned VM definition is required. Keep host-bound secrets and live data out of the app repository and the Nix store.
 
 ### Example app flake
 

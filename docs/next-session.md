@@ -1,5 +1,7 @@
 # Implementation handoff: dashboard first, yesi-owned guests next
 
+> **Historical dashboard handoff.** For the next implementation session, use the [staging and CLI update handoff](staging-implementation-handoff.md).
+
 **Start here in the existing Mac checkout.** Deliver a working private dashboard and an HTML proof report before testing on NixOS. This handoff is not a request to connect to a server. Two `openai-codex/gpt-6.1-terra` scouts completed read-only reviews (runtime seams; dashboard/evidence). Neither implemented the dashboard or the Linux runtime. [Visual baseline](review/index.html) · [Mac deployment receipts](../test/live/evidence.md) · [operational handoff](session-handoff.md).
 
 ## Resume safely

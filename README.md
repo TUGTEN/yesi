@@ -8,6 +8,9 @@ go test -mod=vendor ./...
 ```
 
 - [Mac dev walkthrough](test/live/README.md): configure a separate GitHub App and Cloudflare Tunnel, replay the offline flow, and verify a real push at `https://yesi-dev-notes.0kv.in/`.
+- [Private dashboard](docs/dashboard.md): run `go run -mod=vendor ./cmd/yesi dashboard --demo` to see the all-app overview without a daemon. Configure local observer sockets to view your own apps. See the [offline browser proof](docs/review/index.html).
 - [Contracts](docs/contracts-v1.md) and [v1 implementation plan](docs/implementation-plan.md).
+- [Next-session implementation handoff](docs/staging-implementation-handoff.md): start here for `yesi update` and the first NixOS staging deployment.
+- [First NixOS deployment test](docs/nixos-deployment-test.md): Linux prerequisites, staging acceptance, and how to update and recover yesi itself.
 
 Linux/KVM isolation, production releases and SQLite clone/restore are separate milestones. Mac fixture artifacts cannot be promoted. Nothing is deployed by running the Go tests.

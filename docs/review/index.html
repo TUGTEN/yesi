@@ -1,13 +1,95 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>yesi · Implementation handoff</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yesi · Dashboard proof</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f6f0;color:#192c29;font:16px/1.5 system-ui,sans-serif}main{max-width:66rem;padding:3rem clamp(1rem,5vw,4rem);margin:auto}header{border-bottom:3px solid #234b40;padding-bottom:1.2rem}small,dt{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.75rem;color:#3e6257}h1{font-size:clamp(2rem,5vw,3.7rem);line-height:1.02;letter-spacing:-.05em;margin:.6rem 0}h2{font-size:1.35rem;margin:1.6rem 0 .7rem}p{margin:.45rem 0}section{background:white;border:1px solid #c9d2c9;border-radius:.7rem;padding:1.2rem}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.85rem}b{display:block;font-size:1.1rem;margin:.4rem 0}code{background:#edf1ed;padding:.15rem .3rem;border-radius:.25rem}a{color:#005a4c}footer{margin-top:2rem;color:#456057}li{margin:.35rem 0}.hold{color:#914b15}
-</style><main><header><small>yesi / Engineering review · 02 Dec 2026</small><h1>From push to proof.</h1><p>Implementation handoff · Recorded Mac test, not a live dashboard.</p></header>
-<h2>What the last deployment proved</h2><article aria-label="Recorded protected-main deployments">
-<section><small>01 / Actual · 09:32 UTC</small><b>A reached staging</b><p><code>cd57cc7</code> · generation 1</p><p>The public version matched the protected-main merge.</p></section>
-<section><small>02 / Actual · 09:34 UTC</small><b>B migrated the data</b><p><code>2c4baa5</code> · generation 2</p><p>Login returned the migrated row. A repeated delivery did not deploy again.</p></section>
-<section><small class="hold">03 / Actual · 09:35 UTC</small><b>C failed; B kept serving</b><p><code>0d36bf5</code> · build failed</p><p>The desired revision changed. The active generation did not.</p></section></article>
-<p><a href="../../test/live/evidence.md">Read the receipts and full SHAs</a> · <a href="../../test/live/README.md">Reproduction runbook</a></p>
-<h2>Next review: the private dashboard</h2><section><small class="hold">Not implemented at handoff</small><p>Show the distinction above from the observer status model, without a deployment button or public route. Compare healthy, failed-candidate and unavailable states. Label every screenshot by data source and viewport.</p><p><a href="../next-session.md">Implementation brief, parallel lanes and acceptance checks →</a></p></section>
-<h2>What remains unproven</h2><ul><li><strong>Dashboard:</strong> no implementation screenshot or observer UI test yet.</li><li><strong>NixOS/KVM:</strong> no selected test host, VM lifecycle result or memory measurement. Mac execution was native.</li><li><strong>Production:</strong> promotion and recovery are later gates.</li></ul>
-<footer>Baseline revision: <code>107c308</code> · Local review artifact. Dev tunnel and origins stopped after the test.</footer></main></html>
+:root{color-scheme:light;--ink:#172b23;--muted:#4a6257;--paper:#f3f6f1;--line:#d4e0d7;--green:#18563f;--warm:#803918}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:76rem;margin:auto;padding:clamp(1rem,4vw,3.5rem)}
+header{border-top:4px solid var(--green);padding-top:1.2rem}h1{font-size:clamp(2.5rem,7vw,5.4rem);line-height:1;letter-spacing:-.065em;margin:.6rem 0 1rem}h2{margin:0 0 .65rem;font-size:clamp(1.4rem,3vw,2rem);line-height:1.2;letter-spacing:-.025em}h3{margin:.15rem 0 .4rem;font-size:1.2rem}p{margin:.5rem 0}a{color:var(--green);text-underline-offset:.16em}small,.label{font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--green);font-size:.74rem}.hold{color:var(--warm)}.lede{font-size:clamp(1.1rem,2vw,1.3rem);max-width:58rem;color:var(--muted)}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem;margin:1.3rem 0}.panel,.case{background:#fff;border:1px solid var(--line);border-radius:.85rem;padding:clamp(1rem,3vw,1.5rem)}.panel p:last-child{margin-bottom:0}.gap{margin-top:2.2rem}.case{margin:1rem 0}.case-title{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap}.shot-grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:1rem;margin-top:1rem;align-items:start}figure{margin:0}figcaption{font-size:.85rem;color:var(--muted);margin:.4rem 0}figure img{display:block;width:100%;height:auto;border-radius:.5rem;border:1px solid var(--line)}
+code{background:#e9f0e9;padding:.12rem .25rem;border-radius:.25rem;overflow-wrap:anywhere}pre{margin:.6rem 0;padding:.65rem .8rem;overflow:auto;border-radius:.5rem;background:#e9f0e9}pre code{padding:0;background:none;overflow-wrap:normal}ul{padding-left:1.2rem}li{margin:.35rem 0}footer{margin:2rem 0 0;border-top:1px solid var(--line);padding-top:1rem;color:var(--muted);font-size:.88rem}
+@media (max-width:42rem){.shot-grid{grid-template-columns:1fr}.shot-grid figure:last-child{max-width:390px}}
+</style>
+</head>
+<body><main>
+<header>
+  <small>yesi / Engineering review · 02 Dec 2026</small>
+  <h1>Private dashboard proof</h1>
+  <p class="lede">One private home for the apps you observe with yesi. See staging and production at a glance, then open an app to see its revisions, probes and failures.</p>
+</header>
+<div class="summary" aria-label="Milestone status">
+  <section class="panel"><small>What changed</small><p>Read-only overview of all configured apps, with click-through details. A private loopback URL gates access. All requests use only the existing <code>Status</code> verb.</p></section>
+  <section class="panel"><small>How to launch</small><p>Run <code>go run -mod=vendor ./cmd/yesi dashboard --demo</code>. Open the printed URL and press Ctrl+C to stop.</p></section>
+  <section class="panel"><small>What passed</small><p>Both Go suites, targeted race checks, and desktop and narrow browser captures. The app-to-overview navigation worked at both widths.</p></section>
+  <section class="panel"><small class="hold">Not run</small><p>Live daemon/edge checks and NixOS/KVM acceptance. No host was selected. Production promotion and recovery remain separate gates.</p></section>
+</div>
+<p><a href="#capture">Browser captures</a> · <a href="#verification">Verification</a> · <a href="evidence.txt">Sanitized results and source fingerprint</a></p>
+
+<section class="gap panel" aria-labelledby="launch">
+  <h2 id="launch">Run it locally</h2>
+  <p>From the repository root, choose one command. Demo needs neither yesid nor a tunnel.</p>
+  <pre><code>go run -mod=vendor ./cmd/yesi dashboard --demo
+
+go run -mod=vendor ./cmd/yesi dashboard --config dashboard.json</code></pre>
+  <p>Open the printed URL in a browser on the same machine and keep it private. Select an app for its detail page, refresh for current status, and press Ctrl+C to stop. <a href="../dashboard.md">Configure your app inventory</a>; no admin socket, port forwarding, or tunnel is needed.</p>
+</section>
+
+<section class="gap" aria-labelledby="capture">
+  <h2 id="capture">What the browser showed</h2>
+  <p>Full-page PNGs from the implemented Go CLI in headless Chrome, not mockups. The healthy and failed examples show deterministic fixture data, not the commits from the earlier Mac deployment. Click a capture to open the original.</p>
+  <article class="case">
+    <div class="case-title"><h3>All apps overview</h3><small>Fixture · HTTP 200</small></div>
+    <p>Notes is ready in staging, Site shows independent staging and production observations, and Worker has no available observer. In both viewports, clicking Site opened its detail page and the back link returned to the overview.</p>
+    <div class="shot-grid">
+      <figure><a href="dashboard/overview-desktop.png"><img src="dashboard/overview-desktop.png" width="1280" height="900" alt="All apps dashboard with Notes, Site, and Worker, showing different staging, production and observer states"></a><figcaption>Desktop · 1280 × 900 viewport</figcaption></figure>
+      <figure><a href="dashboard/overview-narrow.png"><img src="dashboard/overview-narrow.png" width="390" height="1184" alt="All apps dashboard at narrow width with one card per app"></a><figcaption>Narrow · 390 × 844 viewport</figcaption></figure>
+    </div>
+  </article>
+  <article class="case">
+    <div class="case-title"><h3>01 · Healthy staging</h3><small>Fixture · HTTP 200</small></div>
+    <p>Desired and serving both show B. The ready probe, digest and generation 2 are visible. No backup or production state is invented.</p>
+    <div class="shot-grid">
+      <figure><a href="dashboard/healthy-desktop.png"><img src="dashboard/healthy-desktop.png" width="1280" height="900" alt="Healthy notes fixture dashboard: staging is ready and both commits are B"></a><figcaption>Desktop · 1280 × 900 viewport</figcaption></figure>
+      <figure><a href="dashboard/healthy-narrow.png"><img src="dashboard/healthy-narrow.png" width="390" height="844" alt="Healthy notes fixture dashboard at narrow width"></a><figcaption>Narrow · 390 × 844 viewport</figcaption></figure>
+    </div>
+  </article>
+  <article class="case">
+    <div class="case-title"><h3>02 · C failed; B stayed ready</h3><small class="hold">Fixture · HTTP 200</small></div>
+    <p>The build error and failed commit refer to C. B still has a ready probe, the same digest and generation 2.</p>
+    <div class="shot-grid">
+      <figure><a href="dashboard/failed-desktop.png"><img src="dashboard/failed-desktop.png" width="1280" height="1059" alt="Failed notes fixture dashboard: desired C has a build failure while serving B is ready"></a><figcaption>Desktop · 1280 × 900 viewport</figcaption></figure>
+      <figure><a href="dashboard/failed-narrow.png"><img src="dashboard/failed-narrow.png" width="390" height="1077" alt="Failed notes fixture dashboard at narrow width, including the failed commit and ready serving commit"></a><figcaption>Narrow · 390 × 844 viewport</figcaption></figure>
+    </div>
+  </article>
+  <article class="case">
+    <div class="case-title"><h3>03 · Observer unavailable</h3><small class="hold">Actual local error · HTTP 503</small></div>
+    <p>The CLI was pointed at a deliberately absent socket. The page shows neither deployment state nor socket details.</p>
+    <div class="shot-grid">
+      <figure><a href="dashboard/unavailable-desktop.png"><img src="dashboard/unavailable-desktop.png" width="1280" height="900" alt="Notes dashboard reports Observer unavailable without showing deployment state"></a><figcaption>Desktop · 1280 × 900 viewport</figcaption></figure>
+      <figure><a href="dashboard/unavailable-narrow.png"><img src="dashboard/unavailable-narrow.png" width="390" height="844" alt="Observer unavailable page at narrow width"></a><figcaption>Narrow · 390 × 844 viewport</figcaption></figure>
+    </div>
+  </article>
+</section>
+
+<section class="gap panel" aria-labelledby="verification">
+  <h2 id="verification">Verification and limits</h2>
+  <p>Recorded on macOS 26.1 arm64, Go 1.27.3 and Chrome 158.0.8127.91. Local base <code>16f0497</code> plus the earlier Terra lanes, integration fixes, and this overview. <a href="evidence.txt">Evidence record</a> includes source refs, commands, expected and observed results, and a working-tree fingerprint.</p>
+  <ul>
+    <li><strong>Actual local + fixture inputs · 10:40 UTC:</strong> <code>sh docs/review/capture-dashboard.sh</code> reproduced eight captures, checked visible state and horizontal fit, and tested navigation to Site and back at both widths.</li>
+    <li><strong>Fixture observers · 10:40 UTC:</strong> <code>TestDashboardOverviewWithObservers</code> used two fixtures on real Unix sockets and one missing socket. The overview showed all three entries, a detail view queried only its own app, and rejected HTTP requests reached no observer. <code>TestDashboardInventory</code> covered valid and invalid configurations.</li>
+    <li><strong>Fixture suites + race · 10:38 UTC:</strong> <code>go test -mod=vendor ./...</code> and <code>(cd examples/notes &amp;&amp; go test -mod=vendor ./...)</code> passed. The controller integration still distinguishes desired failure from observed readiness and clears obsolete failure on refresh. Targeted race checks passed.</li>
+    <li><strong>Not run:</strong> No live daemon, Cloudflare or DNS session was used. The <a href="../implementation-plan.md">host-neutral lifecycle matrix</a> is design, not execution evidence. Live NixOS/KVM, isolation, timing/memory, production and recovery are pending.</li>
+  </ul>
+</section>
+
+<section class="gap panel" aria-labelledby="prior">
+  <h2 id="prior">Earlier Mac deployment, separate evidence</h2>
+  <p><small>Actual · 09:32–09:35 UTC · revision 107c308</small></p>
+  <p>Earlier, a protected-main push deployed A, B migrated the fixture data, and a failing build for C left B serving. That run used a reviewed native fixture, not a hypervisor or general untrusted builder. The daemon and connector were stopped after the test.</p>
+  <p><a href="../../test/live/evidence.md">Prior receipts and full commits</a> · <a href="../../test/live/README.md">Prior reproduction runbook</a> · <a href="../next-session.md">Milestone brief</a></p>
+</section>
+<footer>Offline review artifact · Open from the repository root: <code>open docs/review/index.html</code></footer>
+</main></body>
+</html>

@@ -1,0 +1,77 @@
+yesi dashboard acceptance — sanitized local record
+Base revision: 16f0497 (local main), with renderer d420411, observer 07bd7ec,
+lifecycle b05102d, the parent integration fixes, and the all-app overview applied
+as a working-tree patch. No protocol changes.
+Platform: macOS 26.1 (25B78), arm64; Go 1.27.3; agent-browser 0.33.2;
+Google Chrome 158.0.8127.91. No private URLs or socket paths recorded.
+
+Tested source and capture script fingerprint (SHA-256):
+f628c86a35b87a5abbbc3e766a1431f57e0ec6a2e427527c09b6461bcae4613e
+Reproduce from repository root:
+  shasum -a 256 cmd/yesi/main.go cmd/yesi/dashboard*.go internal/dashboard/*.go internal/control/control.go internal/control/dashboard_test.go docs/review/capture-dashboard.sh | shasum -a 256
+
+10:40:37 UTC, 02 Dec 2026 — browser captures
+Command: sh docs/review/capture-dashboard.sh
+Expected: overview and both app demos return 200; a missing observer detail
+returns 503 without deployment state. At desktop and narrow widths there is no
+horizontal overflow, and the overview and detail links round-trip. The CLI
+processes stop cleanly.
+Observed, exit 0:
+  overview/desktop: HTTP 200; 1280×900 viewport; expected state shown; no horizontal overflow
+  overview/desktop: selected site, then returned to all apps
+  overview/narrow: HTTP 200; 390×844 viewport; expected state shown; no horizontal overflow
+  overview/narrow: selected site, then returned to all apps
+  healthy/desktop: HTTP 200; 1280×900 viewport; expected state shown; no horizontal overflow
+  healthy/narrow: HTTP 200; 390×844 viewport; expected state shown; no horizontal overflow
+  failed/desktop: HTTP 200; 1280×900 viewport; expected state shown; no horizontal overflow
+  failed/narrow: HTTP 200; 390×844 viewport; expected state shown; no horizontal overflow
+  unavailable/desktop: HTTP 503; 1280×900 viewport; expected state shown; no horizontal overflow
+  unavailable/narrow: HTTP 503; 390×844 viewport; expected state shown; no horizontal overflow
+Sources: the overview, healthy, and failed are fixture data; the unavailable
+app detail is an actual CLI/socket error on a deliberately absent socket. No
+request to a running yesid instance. PNGs are full-page captures.
+
+10:38:58 UTC, 02 Dec 2026 — Go suites and targeted race run
+Commands:
+  go test -mod=vendor ./...
+  (cd examples/notes && go test -mod=vendor ./...)
+  go test -mod=vendor -race ./cmd/yesi ./internal/dashboard ./internal/control
+Expected: both suites and all three race-enabled packages pass. Observed: exit 0
+for each; some unchanged package results are Go test-cache hits.
+
+10:40:37 UTC, 02 Dec 2026 — uncached focused cases
+Command:
+  go test -mod=vendor -count=1 -v -run 'TestDashboard|TestDemoHealthyAndFailed|TestObservationAndOptionalFields|TestDistinctEnvironments|TestUnavailableAndEscaping|TestFreshSnapshotDoesNotRetainFailure|TestStatusClearsPreviousFailure' ./cmd/yesi ./internal/dashboard ./internal/control
+Expected: named checks pass without real infrastructure. Observed PASS:
+  cmd/yesi: TestDashboardOverviewWithObservers, TestDashboardInventory,
+            TestDashboardOverviewWithoutInventory, TestDashboardListenerAndObserver,
+            TestDashboardDemoAndMissingObserver, TestDashboardArguments
+  internal/dashboard: TestDemoHealthyAndFailed, TestObservationAndOptionalFields,
+                      TestDistinctEnvironments, TestUnavailableAndEscaping,
+                      TestFreshSnapshotDoesNotRetainFailure
+  internal/control: TestStatusClearsPreviousFailure, TestDashboardUsesControllerStatus
+Sources: actual local HTTP listener; fixture Unix observers, provider, builder
+and host. Overview tests confirm app routing, no leakage or mutation requests,
+and that a bad observer doesn't hide other apps. The controller integration
+runs the real Controller Status and renderer using fixture adapters.
+
+10:40 UTC, 02 Dec 2026 — actual local configurability smoke
+Run `yesi dashboard` with a fresh user config directory, then run
+`yesi dashboard --config dashboard.json` with two app entries pointing to
+intentionally absent absolute socket paths, as in ../dashboard.md. Expected
+and observed over HTTP: empty overview without inventory; both entries listed
+as unavailable with explicit configuration. No socket paths shown.
+
+10:41:43 UTC, 02 Dec 2026 — offline proof-page check (actual)
+Reopen: open docs/review/index.html
+Expected and observed in Chrome offline: at 1280 px and 390 px, no horizontal
+scroll, eight decoded PNGs at their recorded dimensions, all 17 local links
+resolve, and both in-page anchors exist.
+
+Earlier independent Terra review covered the single-app Status integration.
+Its finding remains addressed: an unready observation says “Observed commit,”
+not “Serving commit.” The overview applies the same distinction.
+
+Not run: dashboard with a live yesid/edge deployment, NixOS/KVM (no selected
+host), guest lifecycle, isolation or overhead measurements, production promotion
+or recovery. The previous Mac deployment was a reviewed native fixture, not a VM.

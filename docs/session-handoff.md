@@ -1,23 +1,23 @@
 # Session handoff — Mac dev edge, 2026-12-02
 
-**Resume point: Cloudflare login succeeded; provisioning has not started.** On this Mac `~/.cloudflared/cert.pem` exists (0600) and `cloudflared tunnel list` authenticated successfully. Three tunnels were visible, none named `yesi-dev`. Both dev hostnames still returned NXDOMAIN from an authoritative nameserver. No tunnel, DNS record or GitHub push was created in this session. Do not repeat login or ask for an API token.
+**Resume point: the real GitHub → Cloudflare → Mac push gate passed.** See the [live evidence](../test/live/evidence.md#real-mac-edge--2026-12-02). Local dev services have been stopped. No Cloudflare login or DNS provisioning is needed.
+
+**Current resume point:** use the [staging implementation handoff](staging-implementation-handoff.md) to finish the dashboard baseline, implement `yesi update`, and build the Linux service and guest adapters. The [dashboard evidence](review/index.html) is offline; the [named-host tests](nixos-deployment-test.md) have not run.
 
 ## What is already done
 
-- Work from `/Users/tug/PPRO/yesi`, branch `main`. Implementation commit `0499ce9` integrates the Mac lanes; the yesi repo has no remote configured. The retained lane worktrees are not pending merges. New delegation, if needed: operator requested `openai-codex/gpt-6.1-terra`.
-- The [offline evidence](../test/live/evidence.md) covers actual Mac builds/activation, signed synthetic deliveries, SQLite migration, exact waits and failed-build isolation. GitHub API responses were mocked. The live gate is still **not run**; Linux/KVM and production releases are separate later milestones.
+- Work from `/Users/tug/PPRO/yesi`, branch `main`. Implementation commit `0499ce9` integrates the Mac lanes; `origin/main` is now published at `TUGTEN/yesi` (public), verified at `fa3141e`. The retained lane worktrees are not pending merges. New delegation, if needed: operator requested `openai-codex/gpt-6.1-terra`.
+- Both the offline Mac scenario and the real protected-main deployment passed. Linux/KVM and production releases are separate, untested milestones.
 
-## Next: provision the dev edge
+## Provisioned dev edge (2026-12-02 05:16 UTC)
 
-The operator explicitly approved **only** `yesi-dev-hooks.0kv.in` and `yesi-dev-notes.0kv.in` on a dedicated dev tunnel. Do not touch `*.0kv.in`, existing unrelated tunnels, or production records. Use the installed `cloudflared`; setup should be one-time, not part of each push.
+- Dedicated tunnel `yesi-dev`: `2d3ee60b-fa89-430e-ad17-f95701877be2`. Credentials path: `~/.cloudflared/2d3ee60b-fa89-430e-ad17-f95701877be2.json` (0400).
+- `~/.config/yesi-dev/cloudflared.yml` (0600) passed ingress validation. Rule checks matched the hook path to loopback port 18080, hook `/admin` to the 404 fallback, and notes `/version` to loopback port 18081.
+- Created only `yesi-dev-hooks.0kv.in` and `yesi-dev-notes.0kv.in` without overwrite. Cloudflare confirmed both CNAME routes to this UUID; authoritative DNS returned A records for both. The wildcard and unrelated tunnels were not changed.
+- Start the connector only once the intended `yesid` owns both listeners. Follow the [live runbook](../test/live/README.md); DNS does not demonstrate origin health.
 
-1. Recheck `cloudflared tunnel list` before mutation. If no dedicated dev tunnel has since been identified or created, run `cloudflared tunnel create yesi-dev`. Record the UUID and credentials **path**, never the credentials. If a same-name tunnel exists, verify ownership/purpose before reusing it.
-2. Outside Git, create a private `~/.config/yesi-dev/cloudflared.yml` (0600) with `tunnel: <UUID>`, `credentials-file: <absolute path to UUID.json>`, and the exact [ingress fragment](../infra/cloudflare/dev-ingress.yml). Validate with `cloudflared tunnel --config "$HOME/.config/yesi-dev/cloudflared.yml" ingress validate`. Keep the account certificate and connector credentials out of logs and commits.
-3. For each approved name, use `cloudflared tunnel route dns <UUID> <hostname>`. Do not use overwrite flags. Stop on a collision rather than replacing a record. Verify DNS for each name; DNS alone does not prove a healthy origin.
-4. Start the connector once the intended `yesid` process owns the two loopback listeners. Use the [live runbook](../test/live/README.md) for startup and verification. The connector needs to keep running to serve traffic; yesi itself does not need Cloudflare management credentials.
+## Live run and next milestone
 
-## Remaining input and acceptance test
+`yesi-yesi` was verified as installed only on `TUGTEN/yesi-dev-notes`. Config and secrets remain outside Git. Three reviewed fixture variants were allowlisted, and PRs #1–3 were merged normally into protected `main`. The fixture repo is intentionally at a failing-test revision after the isolation check; B was the last healthy deployment. Details and actual merge SHAs are in the live evidence.
 
-The operator chose an **existing GitHub dev setup**. Ask for the disposable fixture repo (`Owner/Repo`), GitHub App and installation IDs, and local file paths for the App private key and matching webhook secret. Do not request secret values. The repo ID can be looked up once the repo is identified. Generate a separate fixture-login password locally if needed. Do not select an arbitrary repo, create an App, weaken branch protection or force-push.
-
-Follow [test/live/README.md](../test/live/README.md): verify the App subscription and protected `main`, approve exact reviewed fixture trees, enroll without building, then push/merge A and B. Wait for B's actual protected-main SHA and verify that `https://yesi-dev-notes.0kv.in/version` returns exactly that SHA and anonymous `/notes` returns 401. Record sanitized evidence. A local passing test, DNS resolution, or a healthy connector is **not** a substitute for that real push.
+The local services were stopped after verification. Do not interpret an inactive dev tunnel as a deployment regression. No records or credentials were removed. The next milestone is always-on, isolated Linux/KVM staging; server work was deferred pending operator selection of a host.

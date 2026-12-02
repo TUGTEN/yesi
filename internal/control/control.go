@@ -582,29 +582,37 @@ func (c *Controller) Handle(ctx context.Context, grant contract.Grant, r contrac
 		return contract.Reply{Version: 1, OK: true, Logs: logs}
 	case contract.Status:
 		s := contract.AppStatus{App: c.app}
+		// Read desired and its failure from one database snapshot. Host probes may
+		// take time while a worker advances desired to a different commit.
+		var desired, failure, state, artifact string
+		err := c.db.QueryRowContext(ctx, `SELECT a.desired, COALESCE(j.failure,''), COALESCE(j.state,''), COALESCE(j.artifact,'')
+			FROM apps a LEFT JOIN jobs j ON j.id=(SELECT id FROM jobs WHERE kind='push'
+			AND commit_sha=a.desired AND verified=1 AND state!='duplicate' ORDER BY id DESC LIMIT 1)
+			WHERE a.slug=?`, c.app.Slug).Scan(&desired, &failure, &state, &artifact)
+		if err != nil {
+			return contract.Failure(contract.InternalError, "status unavailable")
+		}
 		for _, env := range []contract.Environment{contract.Staging, contract.Production} {
 			es := contract.EnvironmentStatus{Env: env}
 			if env == contract.Staging {
-				_ = c.db.QueryRowContext(ctx, `SELECT desired FROM apps WHERE slug=?`, c.app.Slug).Scan(&es.DesiredCommit)
+				es.DesiredCommit = desired
+				if failure != "" {
+					es.Failure = &contract.Problem{Reason: contract.DeployFailed, Message: failure}
+					es.FailedCommit = desired
+					if state == "failed" && artifact == "" {
+						s.BuildFailure = &contract.Problem{Reason: contract.BuildFailed, Message: failure}
+					}
+				}
 			}
 			rec, err := c.host.Current(ctx, c.app, env)
-			if err == nil && rec.Phase == contract.Active {
+			if err == nil && rec.Phase == contract.Active && rec.App == c.app.Slug && rec.Env == env {
 				started := time.Now()
 				o, err := c.host.Probe(ctx, rec)
 				if err == nil && o.Receipt == rec && !o.CheckedAt.Before(started) {
 					es.Current = &o
 				}
 			}
-			var reason, sha string
-			if c.db.QueryRowContext(ctx, `SELECT failure,commit_sha FROM jobs WHERE kind='push' AND commit_sha=(SELECT desired FROM apps WHERE slug=?) AND verified=1 AND state!='duplicate' ORDER BY id DESC LIMIT 1`, c.app.Slug).Scan(&reason, &sha) == nil && reason != "" && env == contract.Staging {
-				es.Failure = &contract.Problem{Reason: contract.DeployFailed, Message: reason}
-				es.FailedCommit = sha
-			}
 			s.Environments = append(s.Environments, es)
-		}
-		var failure string
-		if c.db.QueryRowContext(ctx, `SELECT failure FROM jobs WHERE id=(SELECT id FROM jobs WHERE kind='push' AND commit_sha=(SELECT desired FROM apps WHERE slug=?) AND verified=1 AND state!='duplicate' ORDER BY id DESC LIMIT 1) AND state='failed' AND artifact=''`, c.app.Slug).Scan(&failure) == nil {
-			s.BuildFailure = &contract.Problem{Reason: contract.BuildFailed, Message: failure}
 		}
 		return contract.Reply{Version: 1, OK: true, Status: &s}
 	case contract.WaitBuild, contract.WaitReady:
