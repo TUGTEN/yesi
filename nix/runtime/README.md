@@ -1,29 +1,25 @@
-# Linux runtime guest (not implemented)
+# Linux runtime guest
 
-There is currently no pinned launcher, guest controller, or runnable NixOS guest
-profile in this lane. `linuxhost.Open` accepts an absolute operator-provided
-launcher path but never executes it. All lifecycle methods fail closed and the
-HTTP handler returns 503. Do not configure this as a functioning runtime.
+The production `serve-linux` path has no executable guest-driver protocol.
+`linuxhost.Open` accepts a pinned launcher path but does not execute it; without
+an explicitly injected driver, lifecycle methods fail closed and HTTP returns
+503. Do not configure this as a live runtime.
 
-A future implementation must independently observe a per-boot guest identity
-and exact operation receipt, import and verify the digest-bound closure in the
-guest (never the host store), mount only a previously provisioned retained
-volume, persist intents before effects, and re-observe before routing after
-restart. It must not implicitly initialize, restore, or replay an ambiguous
-operation. Host-side artifact validation is not guest-side verification or a
-substitute for isolation.
+The [disposable notes test](../../test/nixos/README.md#disposable-notes-deployment-on-apple-silicon)
+injects a fixture-only driver. It boots a separate NixOS runtime, mounts a
+preprovisioned volume, verifies and imports the exact export inside that guest,
+and starts notes there as an unprivileged process. The host records intents
+before prepare, confirm, and abort and accepts only a fresh inspection of the
+expected boot, volume, and receipt. A mismatch or pending intent blocks routing.
 
-The host package also contains a private, currently unconnected durable state
-store for an exact receipt, guest identity (app, staging, volume ID and boot
-ID), and an optional in-flight intent. Its reconciliation helper rejects any
-pending intent or mismatch with a separately supplied inspection, including a
-changed boot ID. It does not perform inspection, transition a boot identity,
-execute a driver, or enable routing. Its caller must hold the host writer lease
-and mutex and durably record an intent before taking an action. This seam alone
-is not a lifecycle controller or a recovery policy.
+The `--upgrade-recovery` mode switches writers only after stopping the old
+process. It retains the previous confirmed receipt separately from the candidate
+and never restarts the old writer after an ambiguous switch. The test owns QEMU;
+closing and reopening the controller releases and reacquires the writer lease
+without stopping the serving guest. Planned reattach requires a durable stop
+record and a reaped VM, then the exact prior receipt on the authorized disk.
+Successful reattach changes only the recorded boot identity, not the activation
+or generation. There is no automatic retry, disk initialization, or data restore.
 
-No executable guest-driver protocol exists yet, so there are no command examples
-that could actually be run. A pinned driver, independently observed guest state,
-volume provisioning/verification, fresh probes, safe boot-change recovery,
-operation transition enforcement, and private endpoint routing remain necessary
-before this runtime can be enabled. No application code is executed here.
+The routes remain loopback-only; the note write is enabled only for the recovery
+fixture. A production launcher and production routing remain separate work.

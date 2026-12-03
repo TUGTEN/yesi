@@ -1,0 +1,22 @@
+# Next session: serve notes from a real Linux guest
+
+**First deliverable:** one repeatable test that builds `examples/notes` in a disposable Linux guest and serves that exact build from a second guest. Use local synthetic source, a private endpoint, and no GitHub or tunnel credentials. One person or agent owns the whole path until it works. A merged branch, a fake guest, or an HTTP 200 without the matching commit does not close the task.
+
+## Where we stopped
+
+Start in `/Users/tug/PPRO/yesi`, not a fresh clone of `origin/main`. The last tested code is `d4b1ad3`; its [evidence](staging-evidence.md) was committed at `6d7605c`. Run `git status --short --branch` and `git log -3 --oneline` before changing anything. Preserve local work and leave the old worktrees alone.
+
+`yesi update` passed its offline tests. Leave it alone unless a test exposes a regression. Linux staging is unfinished: the [builder recipe](../nix/builder/README.md) exists, but nothing supplied here boots its guest; the [runtime](../nix/runtime/README.md) checks artifact files, but does not start an app and always returns 503. The previous session split these two halves before anyone could test them together.
+
+## What to do, in order
+
+1. **Name the test machine.** Ask the operator which disposable **x86-64 Linux/Nix runner** is approved, how the reviewed checkout may reach it, and what CPU, memory, disk and time limits apply. The existing builder recipe targets x86-64. Choose and record one pinned guest image and launch method. As the intended non-root service user, under the intended unit restrictions, boot and retire an empty KVM guest. Seeing `/dev/kvm` is not proof. If no runner is available, identify that blocker immediately. Local implementation can continue, but mark guest execution **not run**; do not substitute a host build or choose a remote machine yourself.
+2. **Start with one failing test.** Give the disposable test a single command and a known source commit. Drive the existing builder → controller → runtime path, substituting only the external source provider and public ingress. Demonstrate that it cannot serve the commit today. Implement the missing launchers and runtime against that same test, rather than starting independent adapter projects.
+3. **Make that test pass with real bytes and a real process.** Evaluate and test the locked app inside the builder guest. Export its complete Linux closure, including CGO dependencies, with a size limit; clean up the builder on success and failure. Import and verify the export **inside the runtime guest only**. Run notes there with its retained data volume and one writer. Before opening the private route, match the running guest's fresh readiness result to the operation, commit, artifact digest and generation. The test passes when `/version` returns the expected commit, the receipt matches, and the builder is gone. Neither guest gets a writable host store, host credentials or the Nix daemon socket; the builder gets no app volume.
+4. **Then prove upgrades and restarts.** Write a note on A. Deploy B into the same warm runtime and verify the note, new digest and generation. Make C fail its build: B must still serve the note. Restart the controller, then stop and recreate the runtime on its retained volume. Verify the actual guest identity, note and receipt, with no duplicate activation or migration. A missing volume or conflicting receipt must block, not silently initialize or restore data.
+
+**Keep the other two checks separate.** On the approved Linux Nix runner, run `nix build .#checks.x86_64-linux.staging-update-vm -L`. That checks the installed CLI, not application deployment. A protected push, live dashboard and recovery from a broken controller belong to the [named-host runbook](nixos-deployment-test.md). Wait for separate approval, independent admin SSH and console recovery, a maintenance window, and dedicated synthetic resources before attempting those actions. Do not publish, push, use existing credentials, or change DNS or the Mac tunnel as part of the disposable test.
+
+## What to hand back
+
+Update [staging-evidence.md](staging-evidence.md) with the tested SHA, pins, platform, exact command, expected and observed results, and a sanitized evidence path. Record each check as **pass**, **fail** or **not run**. If blocked, name the first missing piece and the next runnable command or operator decision. Keep the deployment task open until notes actually serves from the guest.

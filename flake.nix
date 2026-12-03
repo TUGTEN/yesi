@@ -25,6 +25,13 @@
             src = self.outPath;
             revision = self.rev or "unknown";
           };
+        } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          local-staging-runtime = import ./test/nixos/local-runtime-vm.nix { inherit pkgs; };
+          local-staging-volume-tools = pkgs.e2fsprogs;
+          local-staging-builder = import ./test/nixos/local-building-vm.nix {
+            inherit pkgs nixpkgs;
+            nixpkgsDarwin = nixpkgs-darwin-x64;
+          };
         });
 
       nixosModules.default = { lib, pkgs, ... }: {

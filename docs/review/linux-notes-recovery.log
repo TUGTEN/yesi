@@ -1,0 +1,262 @@
+Baseline before edits: bash test/nixos/run-local-staging.sh
+
+=== RUN   TestLocalStagingNotes
+    local_staging_linux_test.go:237: builder exited after exporting 6d7605c2b2c1f6bdcb72817d3284f70152d16241 (sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c)
+    local_staging_linux_test.go:263: runtime boot=d86f6a5e-3c6a-4551-b4b1-ca82fc4aa5d5 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e
+    local_staging_linux_test.go:282: private /version=6d7605c2b2c1f6bdcb72817d3284f70152d16241, operation=job-1 generation=1 digest=sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c
+--- PASS: TestLocalStagingNotes (178.29s)
+PASS
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+
+First activation with upgrade/recovery adapters: bash test/nixos/run-local-staging.sh
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=6d7605c2b2c1f6bdcb72817d3284f70152d16241 B=- C=-
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/hd3qv6i3lf3vrgwzlggnk1faclx5921i-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingNotes
+    local_staging_linux_test.go:271: builder exited after exporting 6d7605c2b2c1f6bdcb72817d3284f70152d16241 (sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c)
+    local_staging_linux_test.go:297: runtime boot=e05b017d-5f2e-44a4-a0c4-512d2336403e volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e
+    local_staging_linux_test.go:316: private /version=6d7605c2b2c1f6bdcb72817d3284f70152d16241, operation=job-1 generation=1 digest=sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c
+--- PASS: TestLocalStagingNotes (141.34s)
+PASS
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+
+Upgrade attempt 1: bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=d25a19d3160bbd317206b05de846df96c4f3132a B=9b92ecfd107e50f711dbab792f7ddea1b4346a88 C=f612919f1a43962aacd2012511093d2ab8ba8557
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/hd3qv6i3lf3vrgwzlggnk1faclx5921i-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:64: build d25a19d3160bbd317206b05de846df96c4f3132a: {Version:1 OK:false Problem:unexpected environment App:<nil> Status:<nil> Artifact:<nil> Ready:<nil> Logs:[]}
+--- FAIL: TestLocalStagingUpgradeRecovery (0.04s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+Upgrade attempt 2: bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=d25a19d3160bbd317206b05de846df96c4f3132a B=9b92ecfd107e50f711dbab792f7ddea1b4346a88 C=f612919f1a43962aacd2012511093d2ab8ba8557
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/hd3qv6i3lf3vrgwzlggnk1faclx5921i-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:65: builder reaped, verified export d25a19d3160bbd317206b05de846df96c4f3132a (sha256:29b509cd51572d68fef2c3def3bdb9f6b089ebb91e6093af45f636f06f85254c)
+    local_recovery_linux_test.go:74: A: version=d25a19d3160bbd317206b05de846df96c4f3132a notes=["synthetic alpha" "local recovery note"]; want d25a19d3160bbd317206b05de846df96c4f3132a and ["local recovery note"]
+--- PASS: TestLocalRecoveryController (148.35s)
+PASS
+--- FAIL: TestLocalStagingUpgradeRecovery (148.57s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+Upgrade attempt 3 (stopped before A completed): bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=04a70b880eafd9042f9934b05cb1698af0446e28 B=df77d8faee91c24ca6067025175c8ca69dbb3d15 C=ef7608527deb8deab7ec7b43973c6f731b6a4105
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/hd3qv6i3lf3vrgwzlggnk1faclx5921i-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+          Finished with result: success
+Main processes terminated with: code=killed, status=15/TERM
+
+Upgrade attempt 4: YESI_VM_CONSOLE=1 bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=04a70b880eafd9042f9934b05cb1698af0446e28 B=df77d8faee91c24ca6067025175c8ca69dbb3d15 C=ef7608527deb8deab7ec7b43973c6f731b6a4105
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/hd3qv6i3lf3vrgwzlggnk1faclx5921i-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:65: builder reaped, verified export 04a70b880eafd9042f9934b05cb1698af0446e28 (sha256:670adf87ab57c8fb6c8a75aa9e99b22c6b36f33b1bcb08d840ddcad139317a53)
+    local_recovery_linux_test.go:74: A: /version=04a70b880eafd9042f9934b05cb1698af0446e28 /notes=["local recovery note"] boot=e04ad764-890f-4211-87da-1d75d77903ee volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=705 operation=job-1 digest=sha256:670adf87ab57c8fb6c8a75aa9e99b22c6b36f33b1bcb08d840ddcad139317a53 generation=1
+    local_recovery_linux_test.go:77: builder reaped, verified export df77d8faee91c24ca6067025175c8ca69dbb3d15 (sha256:e15219c9c2a130ca241c368d568aea120f8d71ecffa18adc471f00472f1ad0f4)
+    local_recovery_linux_test.go:83: B: /version=df77d8faee91c24ca6067025175c8ca69dbb3d15 /notes=["local recovery note migrated"] boot=e04ad764-890f-4211-87da-1d75d77903ee volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1119 operation=job-2 digest=sha256:e15219c9c2a130ca241c368d568aea120f8d71ecffa18adc471f00472f1ad0f4 generation=2
+    local_recovery_linux_test.go:84: SQLite read-only check: 002.sql recorded once
+    local_recovery_linux_test.go:86: guest trace: prepare e04ad764-890f-4211-87da-1d75d77903ee 705 job-1; stop e04ad764-890f-4211-87da-1d75d77903ee 705; prepare e04ad764-890f-4211-87da-1d75d77903ee 1119 job-2
+       >     failure_test.go:3: fixture build failure
+    local_recovery_linux_test.go:101: C builder reaped; exact guest test output: >     failure_test.go:3: fixture build failure
+    local_recovery_linux_test.go:105: guest trace: prepare e04ad764-890f-4211-87da-1d75d77903ee 705 job-1; stop e04ad764-890f-4211-87da-1d75d77903ee 705; prepare e04ad764-890f-4211-87da-1d75d77903ee 1119 job-2
+    local_recovery_linux_test.go:109: C failed (B remains active): /version=df77d8faee91c24ca6067025175c8ca69dbb3d15 /notes=["local recovery note migrated"] boot=e04ad764-890f-4211-87da-1d75d77903ee volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1119 operation=job-2 digest=sha256:e15219c9c2a130ca241c368d568aea120f8d71ecffa18adc471f00472f1ad0f4 generation=2
+--- PASS: TestLocalRecoveryController (788.67s)
+PASS
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:121: after controller restart: /version=df77d8faee91c24ca6067025175c8ca69dbb3d15 /notes=["local recovery note migrated"] boot=e04ad764-890f-4211-87da-1d75d77903ee volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1119 operation=job-2 digest=sha256:e15219c9c2a130ca241c368d568aea120f8d71ecffa18adc471f00472f1ad0f4 generation=2
+    local_recovery_linux_test.go:122: guest trace: prepare e04ad764-890f-4211-87da-1d75d77903ee 705 job-1; stop e04ad764-890f-4211-87da-1d75d77903ee 705; prepare e04ad764-890f-4211-87da-1d75d77903ee 1119 job-2
+    local_recovery_linux_test.go:123: SQLite read-only check: 002.sql recorded once
+    local_recovery_linux_test.go:125: controller PID 30570 -> 30779, writer lease released and reacquired; no build, activation, or writer restart
+    local_recovery_linux_test.go:133: planned stop: guest reaped, route 503, retained B generation=2
+    local_runtime_linux_test.go:353: runtime resume: context deadline exceeded
+    local_recovery_linux_test.go:137: replacement guest could not resume the exact export
+--- PASS: TestLocalRecoveryController (144.83s)
+PASS
+--- FAIL: TestLocalStagingUpgradeRecovery (933.99s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+Upgrade attempt 5 (stopped during B's compile): YESI_VM_CONSOLE=1 bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=04a70b880eafd9042f9934b05cb1698af0446e28 B=df77d8faee91c24ca6067025175c8ca69dbb3d15 C=ef7608527deb8deab7ec7b43973c6f731b6a4105
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/1m3npsnq6056l163mayny9zbynbsvzgc-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:65: builder reaped, verified export 04a70b880eafd9042f9934b05cb1698af0446e28 (sha256:670adf87ab57c8fb6c8a75aa9e99b22c6b36f33b1bcb08d840ddcad139317a53)
+    local_recovery_linux_test.go:74: A: /version=04a70b880eafd9042f9934b05cb1698af0446e28 /notes=["local recovery note"] boot=0e30fc18-e3da-4e9f-b3e1-3b957e6626be volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=703 operation=job-1 digest=sha256:670adf87ab57c8fb6c8a75aa9e99b22c6b36f33b1bcb08d840ddcad139317a53 generation=1
+   2469 as              R          13:51 00:13:26
+          Finished with result: success
+Main processes terminated with: code=killed, status=15/TERM
+
+Upgrade attempt 6: -O0 diagnostic compile
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=8ddd79d6e96c8e633a6c8f17f2cf15a84e8cab2d B=2d669a746aa690fbdf40657af48bb5a2877467e2 C=88b4af886eba6af2b3f0a5ab751b57f546edcba1
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/1m3npsnq6056l163mayny9zbynbsvzgc-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+       > /nix/store/fsm5ifr5khlqjj54j026c3akbhp1q0gj-glibc-2.42-84-dev/include/features.h:435:4: error: #warning _FORTIFY_SOURCE requires compiling with optimization (-O) [-Werror=cpp]
+       > /nix/store/fsm5ifr5khlqjj54j026c3akbhp1q0gj-glibc-2.42-84-dev/include/features.h:435:4: error: #warning _FORTIFY_SOURCE requires compiling with optimization (-O) [-Werror=cpp]
+       > /nix/store/fsm5ifr5khlqjj54j026c3akbhp1q0gj-glibc-2.42-84-dev/include/features.h:435:4: error: #warning _FORTIFY_SOURCE requires compiling with optimization (-O) [-Werror=cpp]
+    local_recovery_linux_test.go:65: build 8ddd79d6e96c8e633a6c8f17f2cf15a84e8cab2d: {Version:1 OK:false Problem:build failed App:<nil> Status:<nil> Artifact:<nil> Ready:<nil> Logs:[]}
+--- PASS: TestLocalRecoveryController (50.32s)
+PASS
+--- FAIL: TestLocalStagingUpgradeRecovery (50.35s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+Upgrade attempt 7: first -O1 -g0 run (candidate readiness failure)
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=19a65eede9d5a43ad75b1f619a379ab1a11e85c8 B=4004c35640844e330fcd07eef6504f8d4f1f6b9c C=648632da6662ff7fdefb6e183b59ae793d8092df
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/1m3npsnq6056l163mayny9zbynbsvzgc-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:65: builder reaped, verified export 19a65eede9d5a43ad75b1f619a379ab1a11e85c8 (sha256:e508dbfa16f6cba3f321930ad5d9ae47d43d0172efecd975243ea116c0fa9a75)
+    local_recovery_linux_test.go:74: A: /version=19a65eede9d5a43ad75b1f619a379ab1a11e85c8 /notes=["local recovery note"] boot=7af6e137-0847-4539-ae44-ba10704fb9ee volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=701 operation=job-1 digest=sha256:e508dbfa16f6cba3f321930ad5d9ae47d43d0172efecd975243ea116c0fa9a75 generation=1
+    local_runtime_linux_test.go:361: runtime inspect: context deadline exceeded
+    local_runtime_linux_test.go:361: runtime inspect: dial unix /tmp/yesi-runtime-1356074416/agent.sock: i/o timeout
+    local_recovery_linux_test.go:77: ready 4004c35640844e330fcd07eef6504f8d4f1f6b9c: {Version:1 OK:false Problem:candidate readiness failed App:<nil> Status:<nil> Artifact:<nil> Ready:<nil> Logs:[]}
+--- PASS: TestLocalRecoveryController (389.72s)
+PASS
+--- FAIL: TestLocalStagingUpgradeRecovery (389.94s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+Upgrade acceptance: YESI_VM_CONSOLE=1 bash test/nixos/run-local-staging.sh --upgrade-recovery
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=19a65eede9d5a43ad75b1f619a379ab1a11e85c8 B=4004c35640844e330fcd07eef6504f8d4f1f6b9c C=648632da6662ff7fdefb6e183b59ae793d8092df
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/xbi1qmi4jyvq98hv2ql4nzv9akqw4134-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingUpgradeRecovery
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:65: builder reaped, verified export 19a65eede9d5a43ad75b1f619a379ab1a11e85c8 (sha256:e508dbfa16f6cba3f321930ad5d9ae47d43d0172efecd975243ea116c0fa9a75)
+    local_recovery_linux_test.go:74: A: /version=19a65eede9d5a43ad75b1f619a379ab1a11e85c8 /notes=["local recovery note"] boot=bea8b202-ed26-4196-9a85-3ba5b59e00a9 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=704 operation=job-1 digest=sha256:e508dbfa16f6cba3f321930ad5d9ae47d43d0172efecd975243ea116c0fa9a75 generation=1
+    local_recovery_linux_test.go:77: builder reaped, verified export 4004c35640844e330fcd07eef6504f8d4f1f6b9c (sha256:0ef3250c3c751c46c401d76730777c159eb902619e4a5b6170c77ddb45cefac6)
+    local_recovery_linux_test.go:83: B: /version=4004c35640844e330fcd07eef6504f8d4f1f6b9c /notes=["local recovery note migrated"] boot=bea8b202-ed26-4196-9a85-3ba5b59e00a9 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1117 operation=job-2 digest=sha256:0ef3250c3c751c46c401d76730777c159eb902619e4a5b6170c77ddb45cefac6 generation=2
+    local_recovery_linux_test.go:84: SQLite read-only check: 002.sql recorded once
+    local_recovery_linux_test.go:86: guest trace: prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 704 job-1; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 704; prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117 job-2
+       >     failure_test.go:3: fixture build failure
+    local_recovery_linux_test.go:101: C builder reaped; exact guest test output: >     failure_test.go:3: fixture build failure
+    local_recovery_linux_test.go:105: guest trace: prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 704 job-1; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 704; prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117 job-2
+    local_recovery_linux_test.go:109: C failed (B remains active): /version=4004c35640844e330fcd07eef6504f8d4f1f6b9c /notes=["local recovery note migrated"] boot=bea8b202-ed26-4196-9a85-3ba5b59e00a9 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1117 operation=job-2 digest=sha256:0ef3250c3c751c46c401d76730777c159eb902619e4a5b6170c77ddb45cefac6 generation=2
+--- PASS: TestLocalRecoveryController (686.54s)
+PASS
+=== RUN   TestLocalRecoveryController
+    local_recovery_linux_test.go:121: after controller restart: /version=4004c35640844e330fcd07eef6504f8d4f1f6b9c /notes=["local recovery note migrated"] boot=bea8b202-ed26-4196-9a85-3ba5b59e00a9 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=1117 operation=job-2 digest=sha256:0ef3250c3c751c46c401d76730777c159eb902619e4a5b6170c77ddb45cefac6 generation=2
+    local_recovery_linux_test.go:122: guest trace: prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 704 job-1; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 704; prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117 job-2
+    local_recovery_linux_test.go:123: SQLite read-only check: 002.sql recorded once
+    local_recovery_linux_test.go:125: controller PID 35965 -> 36157, writer lease released and reacquired; no build, activation, or writer restart
+    local_recovery_linux_test.go:133: planned stop: guest reaped, route 503, retained B generation=2
+YESI_RESUME_PROGRESS verify-job
+YESI_RESUME_PROGRESS copy-export
+YESI_RESUME_PROGRESS import-export
+YESI_RESUME_PROGRESS verify-closure
+YESI_RESUME_PROGRESS start-writer
+YESI_RESUME_PROGRESS writer-started
+YESI_RESUME_PROGRESS writer-ready
+    local_recovery_linux_test.go:145: after planned reattach: /version=4004c35640844e330fcd07eef6504f8d4f1f6b9c /notes=["local recovery note migrated"] boot=cc9bfbe0-520e-4e36-93c7-89eee639b578 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e pid=706 operation=job-2 digest=sha256:0ef3250c3c751c46c401d76730777c159eb902619e4a5b6170c77ddb45cefac6 generation=2
+    local_recovery_linux_test.go:146: guest trace: prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 704 job-1; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 704; prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117 job-2; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117; resume cc9bfbe0-520e-4e36-93c7-89eee639b578 706 job-2
+    local_recovery_linux_test.go:147: SQLite read-only check: 002.sql recorded once
+--- PASS: TestLocalRecoveryController (37.81s)
+PASS
+=== RUN   TestLocalStagingUpgradeRecovery/missing-disk
+=== RUN   TestLocalRecoveryController
+    local_runtime_linux_test.go:305: VM owner /boot: authorized notes volume missing or replaced
+--- PASS: TestLocalRecoveryController (0.07s)
+PASS
+    local_recovery_linux_test.go:228: missing-disk: blocked (authorized volume or replacement guest unavailable), route 503, boot requests=1 launches=0, no build or activation
+=== RUN   TestLocalStagingUpgradeRecovery/conflicting-receipt
+    local_recovery_linux_test.go:216: guest trace: prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 704 job-1; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 704; prepare bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117 job-2; stop bea8b202-ed26-4196-9a85-3ba5b59e00a9 1117
+    local_recovery_linux_test.go:217: SQLite read-only check: 002.sql recorded once
+--- PASS: TestLocalRecoveryController (26.67s)
+PASS
+    local_recovery_linux_test.go:228: conflicting-receipt: blocked (replacement guest receipt or volume conflicts with the planned reattach), route 503, boot requests=1 launches=1, no build or activation
+=== RUN   TestLocalStagingUpgradeRecovery/unfinished-operation
+=== RUN   TestLocalRecoveryController
+--- PASS: TestLocalRecoveryController (0.14s)
+PASS
+    local_recovery_linux_test.go:228: unfinished-operation: blocked (reattach requires a completed planned stop and no unfinished operation), route 503, boot requests=0 launches=0, no build or activation
+    local_recovery_linux_test.go:231: trace verified: three builders reaped; two activations; one reattach start; all controllers released writer leases
+--- PASS: TestLocalStagingUpgradeRecovery (788.29s)
+    --- PASS: TestLocalStagingUpgradeRecovery/missing-disk (0.17s)
+    --- PASS: TestLocalStagingUpgradeRecovery/conflicting-receipt (63.21s)
+    --- PASS: TestLocalStagingUpgradeRecovery/unfinished-operation (0.33s)
+PASS
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+
+First activation on final overlay (first try): bash test/nixos/run-local-staging.sh
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=6d7605c2b2c1f6bdcb72817d3284f70152d16241 B=- C=-
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/xbi1qmi4jyvq98hv2ql4nzv9akqw4134-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingNotes
+    local_staging_linux_test.go:271: builder exited after exporting 6d7605c2b2c1f6bdcb72817d3284f70152d16241 (sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c)
+    local_runtime_linux_test.go:121: runtime boot timed out:
+        Created Nix store image.
+    local_staging_linux_test.go:275: guest did not become active: candidate outcome requires inspection
+--- FAIL: TestLocalStagingNotes (208.89s)
+FAIL
+          Finished with result: exit-code
+Main processes terminated with: code=exited, status=1/FAILURE
+
+First activation on final overlay (second quiet try, stopped during build): bash test/nixos/run-local-staging.sh
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=6d7605c2b2c1f6bdcb72817d3284f70152d16241 B=- C=-
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/xbi1qmi4jyvq98hv2ql4nzv9akqw4134-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingNotes
+          Finished with result: success
+Main processes terminated with: code=killed, status=15/TERM
+
+First activation on final overlay (pass): YESI_VM_CONSOLE=1 bash test/nixos/run-local-staging.sh
+
+controller=6d7605c2b2c1f6bdcb72817d3284f70152d16241 fixture A=6d7605c2b2c1f6bdcb72817d3284f70152d16241 B=- C=-
+builder=/nix/store/xgdsrsqh8x8ryn6afg46sww8q0mbd2sk-run-nixos-vm
+runtime=/nix/store/xbi1qmi4jyvq98hv2ql4nzv9akqw4134-run-nixos-vm
+mkfs=/nix/store/g02rikjs4v596794gar5hv251p14d16q-e2fsprogs-1.47.4-bin/bin/mke2fs
+=== RUN   TestLocalStagingNotes
+    local_staging_linux_test.go:271: builder exited after exporting 6d7605c2b2c1f6bdcb72817d3284f70152d16241 (sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c)
+    local_staging_linux_test.go:297: runtime boot=e111b8c3-4933-475f-aeb7-2362670f8c87 volume=db78badf-7fe7-402b-8cb0-48ccdb29db3e
+    local_staging_linux_test.go:316: private /version=6d7605c2b2c1f6bdcb72817d3284f70152d16241, operation=job-1 generation=1 digest=sha256:73a6b1ff353fc456a50b2e632637c3a2c79e5c4de9cce5eae69f0e6a164b9e4c
+--- PASS: TestLocalStagingNotes (159.61s)
+PASS
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+
+Post-run cleanup: no nested guests, controllers, staging units, transferred fixture directories, or runner lock remain. The reusable Lima VM was left running.

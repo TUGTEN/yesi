@@ -1,4 +1,4 @@
-# Import into a separately pinned, disposable x86_64-linux guest image.
+# Import into a separately pinned, disposable x86_64-linux or aarch64-linux guest image.
 { pkgs, ... }:
 let
   guestBuild = pkgs.writeShellApplication {

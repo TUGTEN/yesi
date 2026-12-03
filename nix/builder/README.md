@@ -1,8 +1,9 @@
 # Linux builder launcher contract
 
-No concrete guest image or KVM launcher is provided here. Production builds must
-remain disabled until an operator supplies a separately reviewed, pinned launcher
-and guest image implementing this protocol. The Go adapter does not isolate a
+Production builds must remain disabled until an operator supplies a separately
+reviewed, pinned launcher and guest image implementing this protocol. The
+[disposable notes test](../../test/nixos/README.md#disposable-notes-deployment-on-apple-silicon)
+uses a test-only typed runner, not the configured executable protocol. The Go adapter does not isolate a
 launcher, enforce its disk quota, verify a Nix export's semantics, or prove that
 checks ran. Do not use an untrusted executable or a host Nix build as a launcher.
 
@@ -28,7 +29,7 @@ KVM functionality.
 ## Guest recipe (not a launcher)
 
 `profile.nix` is an importable NixOS module for a separately pinned,
-**disposable x86_64-linux guest image**. It installs `yesi-guest-build` and
+**disposable native Linux (x86-64 or ARM64) guest image**. It installs `yesi-guest-build` and
 configures Nix for sandboxed, offline builds without substitutes. The image
 must contain Nix and any already-realized locked inputs/dependencies in its
 own private writable store; there is no host store access. Import the module
@@ -52,7 +53,7 @@ successful export. The agent must return success only if the process and stream
 both finish successfully, independently validate these lines, and translate
 them to `GuestResult`. It must never interpret source-provided commands as
 launcher configuration. The recipe runs `nix flake check` and builds
-`packages.x86_64-linux.default` offline without lock updates, requires exactly
+`packages.<native-linux-system>.default` offline without lock updates, requires exactly
 one executable entry in `bin`, and exports its recursive store closure.
 
 This example uses a guest-local file to illustrate the byte stream, not a host
@@ -64,10 +65,9 @@ and use KVM without TCG fallback. It must disable guest networking at the
 hypervisor boundary until an explicit host policy exists; guest Nix settings and
 this profile are not a network security boundary. Enforce CPU, memory, disk,
 source and export limits, one-build serialization, cancellation and VM cleanup,
-and authenticate/pin the image. Neither a KVM launcher nor image build/boot
-configuration is implemented or tested here. Production remains disabled until
-those pieces and this recipe are reviewed and exercised on Linux/KVM, including
-an offline prewarmed build and closure import/verification in a separate guest.
+and authenticate/pin the image. The fixture is not a production image or
+launcher. Production remains disabled until those pieces and this recipe have
+been separately reviewed and exercised on the intended Linux/KVM host.
 
 The Go adapter serializes builds per `Linux` instance, including source copy and
 publication; cancellation while waiting releases the caller. This is not a

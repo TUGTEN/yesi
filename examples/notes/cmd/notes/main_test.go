@@ -16,7 +16,7 @@ func TestReadinessAndLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := handler(db, "exact-commit", "secret")
+	h := handler(db, "exact-commit", "secret", false)
 	for _, tc := range []struct {
 		path   string
 		auth   bool
@@ -37,6 +37,31 @@ func TestReadinessAndLogin(t *testing.T) {
 		if tc.path == "/readyz" && w.Header().Get("X-Yesi-Commit") != "exact-commit" {
 			t.Fatal("commit mismatch")
 		}
+	}
+}
+func TestFixtureWriteRequiresOptInAndAuthentication(t *testing.T) {
+	db, err := openDB(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, tc := range []struct {
+		enabled, authenticated bool
+		want                   int
+	}{{false, true, 405}, {true, false, 401}, {true, true, 201}} {
+		r := httptest.NewRequest("POST", "/notes", nil)
+		if tc.authenticated {
+			r.SetBasicAuth("fixture", "secret")
+		}
+		w := httptest.NewRecorder()
+		handler(db, "test", "secret", tc.enabled).ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Fatalf("%+v: status %d", tc, w.Code)
+		}
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM notes WHERE body = 'local recovery note'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("fixture rows: %d, %v", n, err)
 	}
 }
 func TestOnlineBackupIncludesWAL(t *testing.T) {

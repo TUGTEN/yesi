@@ -69,7 +69,7 @@ func migrate(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
-func handler(db *sql.DB, commit, password string) http.Handler {
+func handler(db *sql.DB, commit, password string, fixtureWrite bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -93,6 +93,23 @@ func handler(db *sql.DB, commit, password string) http.Handler {
 		if !ok || u != "fixture" || subtle.ConstantTimeCompare([]byte(p), []byte(password)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)
 			http.Error(w, "unauthorized", 401)
+			return
+		}
+		if r.Method == http.MethodPost && fixtureWrite {
+			// This fixture can create only the fixed acceptance-test record.
+			if r.ContentLength != 0 {
+				http.Error(w, "unexpected request body", http.StatusBadRequest)
+				return
+			}
+			if _, err := db.ExecContext(r.Context(), "INSERT INTO notes(body) VALUES (?)", "local recovery note"); err != nil {
+				http.Error(w, "database error", http.StatusInternalServerError)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		rows, err := db.QueryContext(r.Context(), "SELECT body FROM notes ORDER BY id")
@@ -124,6 +141,13 @@ func run(ctx context.Context) error {
 	if addr == "" || dir == "" || commit == "" || password == "" {
 		return fmt.Errorf("LISTEN_ADDR, DATA_DIR, YESI_COMMIT and YESI_FIXTURE_PASSWORD required")
 	}
+	fixtureWrite := os.Getenv("YESI_FIXTURE_WRITE") == "1"
+	if fixtureWrite {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || !net.ParseIP(host).IsLoopback() {
+			return fmt.Errorf("fixture writes require an explicit loopback address")
+		}
+	}
 	db, err := openDB(dir)
 	if err != nil {
 		return err
@@ -142,7 +166,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer l.Close()
-	srv := &http.Server{Handler: handler(db, commit, password)}
+	srv := &http.Server{Handler: handler(db, commit, password, fixtureWrite)}
 	go func() { <-ctx.Done(); srv.Close() }()
 	err = srv.Serve(l)
 	if err == http.ErrServerClosed {
