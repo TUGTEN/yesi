@@ -67,7 +67,12 @@ func openLinux(cfg linuxConfig) (linuxComponents, error) {
 	if err := makeStateDirectory(root); err != nil {
 		return zero, err
 	}
-	host, err := linuxhost.Open(linuxhost.Config{Root: root, ArtifactDir: artifactDir, App: app, Launcher: cfg.RuntimeLauncher})
+	hostConfig := linuxhost.Config{Root: root, ArtifactDir: artifactDir, App: app, Launcher: cfg.RuntimeLauncher}
+	if cfg.GuestVolumeID != "" {
+		hostConfig.VolumeID = cfg.GuestVolumeID
+		hostConfig.Driver = linuxhost.NewSupervisorDriver("/run/yesi-runtime/control.sock")
+	}
+	host, err := linuxhost.Open(hostConfig)
 	if err != nil {
 		return zero, fmt.Errorf("cannot initialize Linux guest host: %w", err)
 	}

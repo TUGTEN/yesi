@@ -20,10 +20,10 @@ type Config struct {
 	Root        string
 	ArtifactDir string
 	App         contract.App
-	// Launcher is an operator-pinned executable, not app-provided metadata.
-	// It is not invoked until the trusted guest protocol is implemented.
+	// Launcher is a legacy, disabled configuration. A path alone is never
+	// authority to operate a guest; enabled installations supply a driver
+	// connected to the operator's independent runtime supervisor instead.
 	Launcher string
-	// Driver and VolumeID are only supplied by the disposable integration test.
 	Driver   GuestDriver
 	VolumeID string
 }
@@ -102,6 +102,9 @@ func (h *Host) Prepare(ctx context.Context, a contract.Activation, _ contract.Lo
 	return contract.Receipt{}, blocked()
 }
 func (h *Host) Probe(ctx context.Context, receipt contract.Receipt) (contract.Observation, error) {
+	if h.switching.Load() {
+		return contract.Observation{}, blocked()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || h.cfg.Driver == nil {
@@ -127,6 +130,9 @@ func (h *Host) Abort(ctx context.Context, r contract.Receipt) error {
 	return err
 }
 func (h *Host) Status(ctx context.Context, id string) (contract.Receipt, error) {
+	if h.switching.Load() {
+		return contract.Receipt{}, blocked()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || h.cfg.Driver == nil {
@@ -139,6 +145,9 @@ func (h *Host) Status(ctx context.Context, id string) (contract.Receipt, error) 
 	return s.Receipt, nil
 }
 func (h *Host) Current(ctx context.Context, app contract.App, env contract.Environment) (contract.Receipt, error) {
+	if h.switching.Load() {
+		return contract.Receipt{}, blocked()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || h.cfg.Driver == nil || app != h.cfg.App || env != contract.Staging {

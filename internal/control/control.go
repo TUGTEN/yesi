@@ -26,6 +26,9 @@ type Controller struct {
 	buildClass contract.BuildClass
 	mu         sync.Mutex
 	run        sync.Mutex
+	// maint is held by the worker while a job runs, so a local operator action
+	// either finds an idle queue or is refused.
+	maint sync.Mutex
 }
 
 var _ contract.Control = (*Controller)(nil)
@@ -316,7 +319,10 @@ func (c *Controller) Run(ctx context.Context) error {
 		}
 		e.RepoID = c.app.Repository.ID
 		e.InstallationID = c.app.Repository.InstallationID
-		if err = c.process(ctx, id, e); err != nil {
+		c.maint.Lock()
+		err = c.process(ctx, id, e)
+		c.maint.Unlock()
+		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yesi-dev/yesi/internal/build"
 	"github.com/yesi-dev/yesi/internal/buildinfo"
+	"github.com/yesi-dev/yesi/internal/maintenance"
 	"github.com/yesi-dev/yesi/internal/transport"
 )
 
@@ -46,6 +47,19 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return transport.Bridge(ctx, *socket, os.Stdin, out)
 	}
+	if len(args) > 0 && (args[0] == "runtime-stop" || args[0] == "runtime-reattach") {
+		flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		state := flags.String("state-dir", "", "required state directory (host policy)")
+		if flags.Parse(args[1:]) != nil || *state == "" || flags.NArg() != 0 {
+			return fmt.Errorf("usage: yesid %s --state-dir /absolute/state", args[0])
+		}
+		action := maintenance.Stop
+		if args[0] == "runtime-reattach" {
+			action = maintenance.Reattach
+		}
+		return runMaintenanceAction(ctx, *state, action, out)
+	}
 	if len(args) > 0 && args[0] == "serve-linux" {
 		flags := flag.NewFlagSet("serve-linux", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
@@ -76,5 +90,5 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return serveDev(ctx, cfg)
 	}
-	return fmt.Errorf("expected serve-linux --config, serve-dev --config, control, source-digest DIR, or --version")
+	return fmt.Errorf("expected serve-linux --config, serve-dev --config, control, runtime-stop, runtime-reattach, source-digest DIR, or --version")
 }

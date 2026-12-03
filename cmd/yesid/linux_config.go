@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -20,11 +21,13 @@ type linuxConfig struct {
 	WebhookSecretFile    string              `json:"webhook_secret_file"`
 	BuilderLauncher      string              `json:"builder_launcher"`
 	RuntimeLauncher      string              `json:"runtime_launcher"`
-	TargetSystem         string              `json:"target_system"`
-	HookHost             string              `json:"hook_host"`
-	AppHost              string              `json:"app_host"`
-	HookListen           string              `json:"hook_listen"`
-	AppListen            string              `json:"app_listen"`
+	// GuestVolumeID is supplied by the service unit, never by a control request or app.
+	GuestVolumeID string `json:"-"`
+	TargetSystem  string `json:"target_system"`
+	HookHost      string `json:"hook_host"`
+	AppHost       string `json:"app_host"`
+	HookListen    string `json:"hook_listen"`
+	AppListen     string `json:"app_listen"`
 }
 
 func loadLinuxConfig(path string) (linuxConfig, error) {
@@ -42,7 +45,23 @@ func loadLinuxConfig(path string) (linuxConfig, error) {
 	if cfg.GitHubAppID <= 0 || cfg.Repository.ID <= 0 || cfg.Repository.InstallationID <= 0 || !contract.ValidRepoName(cfg.Repository.Name) {
 		return cfg, fmt.Errorf("invalid GitHub repository configuration")
 	}
-	for _, p := range []string{cfg.StateDir, cfg.GitHubPrivateKeyFile, cfg.WebhookSecretFile, cfg.BuilderLauncher, cfg.RuntimeLauncher} {
+	paths := []string{cfg.StateDir, cfg.GitHubPrivateKeyFile, cfg.WebhookSecretFile}
+	// Both values come from the operator's immutable NixOS unit. Never infer
+	// authorization from a socket, disk or executable being present. Keep old
+	// configurations (with explicit disabled launchers) usable as-is.
+	builder, volume := os.Getenv("YESI_GUEST_BUILDER"), os.Getenv("YESI_GUEST_VOLUME_ID")
+	if builder != "" || volume != "" {
+		if os.Getenv("YESI_GUEST_REPOSITORY_ID") != fmt.Sprint(cfg.Repository.ID) {
+			return cfg, fmt.Errorf("runtime volume is not authorized for this repository")
+		}
+		if cfg.RuntimeLauncher != "" || cfg.BuilderLauncher != "" || cfg.StateDir != "/var/lib/yesi" || !validVolumeID(volume) || !strings.HasPrefix(builder, "/nix/store/") {
+			return cfg, fmt.Errorf("incomplete or conflicting installed guest policy")
+		}
+		cfg.GuestVolumeID, cfg.BuilderLauncher = volume, builder
+	} else {
+		paths = append(paths, cfg.RuntimeLauncher)
+	}
+	for _, p := range append(paths, cfg.BuilderLauncher) {
 		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
 			return cfg, fmt.Errorf("Linux paths must be clean absolute paths")
 		}
@@ -88,6 +107,25 @@ func loadLinuxConfig(path string) (linuxConfig, error) {
 	return cfg, nil
 }
 
+// The runtime agent mounts exactly this ext4 filesystem UUID.
+func validVolumeID(id string) bool {
+	if len(id) != 36 || id == "00000000-0000-0000-0000-000000000000" {
+		return false
+	}
+	for i, c := range []byte(id) {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}
 func runtimeOnlyPath(path string) bool {
 	inStore := func(p string) bool { return p == "/nix/store" || strings.HasPrefix(p, "/nix/store/") }
 	if !filepath.IsAbs(path) || inStore(filepath.Clean(path)) {

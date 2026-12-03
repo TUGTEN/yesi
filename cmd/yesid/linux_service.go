@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/yesi-dev/yesi/internal/contract"
+	"github.com/yesi-dev/yesi/internal/maintenance"
 	"github.com/yesi-dev/yesi/internal/transport"
 	"github.com/yesi-dev/yesi/internal/webhook"
 )
@@ -64,18 +65,30 @@ func serveLinux(ctx context.Context, cfg linuxConfig, factory linuxServiceFactor
 		return err
 	}
 	defer observer.Close()
+	// The local operator socket is separate from the SSH-reachable admin and
+	// observer bridges: a different path, protocol and grant.
+	operator, maintenanceRuntime, err := openMaintenanceListener(cfg, controller)
+	if err != nil {
+		return err
+	}
+	if operator != nil {
+		defer operator.Close()
+	}
 	hs := server(onlyHost(cfg.HookHost, webhook.New(provider.Authenticate, controller.Enqueue)))
 	as := server(onlyHost(cfg.AppHost, app))
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
-	errs := make(chan error, 5)
+	errs := make(chan error, 6)
 	start := func(f func() error) { wg.Go(func() { errs <- f() }) }
 	start(func() error { return hs.Serve(hooks) })
 	start(func() error { return as.Serve(apps) })
 	start(func() error { return transport.Serve(ctx, admin, contract.Admin, controller) })
 	start(func() error { return transport.Serve(ctx, observer, contract.Observe, controller) })
 	start(func() error { return controller.Run(ctx) })
+	if operator != nil {
+		start(func() error { return maintenance.Serve(ctx, operator, maintenanceRuntime) })
+	}
 	var result error
 	select {
 	case <-ctx.Done():

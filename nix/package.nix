@@ -20,7 +20,12 @@ buildGoModule {
     "-X ${buildinfo}.version=${releaseVersion}"
     "-X ${buildinfo}.revision=${revision}"
   ];
-  GOFLAGS = [ "-buildvcs=false" ];
+  # buildGoModule already sets GOFLAGS (-mod=vendor, -trimpath) and forwarding a GOFLAGS
+  # argument duplicates that env entry, which fails evaluation. Add the VCS stamping
+  # suppression in the build phase instead, keeping the flag and the reproducibility.
+  preBuild = ''
+    export GOFLAGS="$GOFLAGS -buildvcs=false"
+  '';
   checkPhase = ''
     runHook preCheck
     go test -mod=vendor -buildvcs=false ./...

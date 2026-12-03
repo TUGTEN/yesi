@@ -1,5 +1,5 @@
 # Import into a separately pinned, disposable x86_64-linux or aarch64-linux guest image.
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 let
   guestBuild = pkgs.writeShellApplication {
     name = "yesi-guest-build";
@@ -14,7 +14,12 @@ in {
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
     sandbox = true;
-    substituters = [];
+    # Never build without the sandbox and never let the app's flake configure
+    # evaluation; the image has no substitutes and no host store.
+    sandbox-fallback = false;
+    accept-flake-config = false;
+    # NixOS appends the public cache to this setting; the image must have none.
+    substituters = lib.mkForce [ ];
   };
   environment.systemPackages = [ guestBuild ];
 }

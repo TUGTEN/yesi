@@ -8,7 +8,7 @@ import (
 	"github.com/yesi-dev/yesi/internal/contract"
 )
 
-// ReattachDriver is only supplied by the disposable fixture. Stop must stop
+// ReattachDriver supports deliberate VM replacement. Stop must stop
 // the writer, detach the volume, and reap the VM before reporting success.
 // Resume must independently compare the retained receipt and verify the exact
 // export before starting the writer, without writing a new receipt.
@@ -16,6 +16,23 @@ type ReattachDriver interface {
 	GuestDriver
 	Stop(context.Context) error
 	Resume(context.Context, contract.Receipt, contract.Artifact, string) error
+}
+
+// StoppedReceipt reports the confirmed receipt recorded by a completed planned
+// stop. It is read-only: it never resolves an intent or boots a guest, so an
+// operator action can resolve the exact generation without naming it.
+func (h *Host) StoppedReceipt(ctx context.Context) (contract.Receipt, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, ok := h.cfg.Driver.(ReattachDriver)
+	if h.closed || !ok || ctx.Err() != nil {
+		return contract.Receipt{}, blocked()
+	}
+	s, err := (intentStore{h.cfg.Root}).load()
+	if err != nil || !s.Stopped || s.Intent != nil || s.Identity.App != h.cfg.App || s.Identity.VolumeID != h.cfg.VolumeID {
+		return contract.Receipt{}, recoveryBlocked("reattach requires a completed planned stop and no unfinished operation")
+	}
+	return s.Receipt, nil
 }
 
 // StopForReattach deliberately takes the confirmed guest offline. An unknown

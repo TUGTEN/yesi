@@ -11,9 +11,7 @@ import (
 	"github.com/yesi-dev/yesi/internal/contract"
 )
 
-// GuestDriver is an explicitly injected trusted adapter. The production
-// executable launcher remains disabled; the local fixture uses this seam to
-// exercise activation and upgrades against a real guest.
+// GuestDriver connects the durable intent state machine to a trusted runtime.
 //
 // Boot cannot create a missing app volume. Inspect independently observes the
 // live boot, mounted volume, and exact receipt (zero before first activation).

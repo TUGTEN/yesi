@@ -11,6 +11,7 @@ go test -mod=vendor ./...
 - [Private dashboard](docs/dashboard.md): run `go run -mod=vendor ./cmd/yesi dashboard --demo` to see the all-app overview without a daemon. Configure local observer sockets to view your own apps. See the [offline browser proof](docs/review/index.html).
 - [Check for a CLI update](docs/cli-update.md): `yesi update` is read-only; it never replaces the CLI or controller.
 - [Contracts](docs/contracts-v1.md) and [v1 implementation plan](docs/implementation-plan.md).
+- [Installed Linux guest path](docs/installed-guests.md): opt-in volume policy, packaged launchers, and disposable acceptance commands.
 - [Next implementation session](docs/remaining-work.md): completed guest tests, installed Linux service work, and acceptance gates.
 - [Staging implementation evidence](docs/staging-evidence.md): gate results and the remaining Linux/KVM blockers.
 - [First NixOS deployment test](docs/nixos-deployment-test.md): Linux prerequisites, staging acceptance, and how to update and recover yesi itself.

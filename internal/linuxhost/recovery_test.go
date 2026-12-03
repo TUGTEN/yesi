@@ -111,3 +111,39 @@ func TestPlannedReattachPreservesExactReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestStoppedReceiptReportsOnlyCompletedStops(t *testing.T) {
+	ctx := t.Context()
+	cfg, a := fixture(t)
+	r := contract.Receipt{OperationID: a.ID, App: a.App.Slug, Env: a.Env, Commit: a.Artifact.Manifest.Commit,
+		Digest: a.Artifact.Manifest.Digest, Generation: 2, Phase: contract.Active}
+	g := &recoveryGuest{fixtureGuest: fixtureGuest{report: GuestReport{BootID: "old", VolumeID: "volume", Receipt: r, Ready: true}}}
+	cfg.Driver, cfg.VolumeID = g, g.report.VolumeID
+	store := intentStore{cfg.Root}
+	s := intentState{Version: 1, Identity: guestIdentity{App: cfg.App, Env: a.Env, VolumeID: cfg.VolumeID, BootID: "old"}, Receipt: r}
+	if err := store.save(s); err != nil {
+		t.Fatal(err)
+	}
+	h, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if _, err := h.StoppedReceipt(ctx); err == nil {
+		t.Fatal("reported a receipt without a planned stop")
+	}
+	if err := h.StopForReattach(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.StoppedReceipt(ctx)
+	if err != nil || got != r {
+		t.Fatalf("stopped receipt: %+v (%v)", got, err)
+	}
+	s.Stopped, s.Intent = true, &guestIntent{Action: "reattach", Receipt: r}
+	if err := store.save(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.StoppedReceipt(ctx); err == nil {
+		t.Fatal("reported a receipt while an action outcome is unfinished")
+	}
+}

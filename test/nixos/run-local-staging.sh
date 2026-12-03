@@ -6,12 +6,30 @@ cd -- "$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel)"
 test_name=TestLocalStagingNotes
 service_limit=34min
 test_limit=33m
+archived_source=0
 case "$#:${1:-}" in
   0:) ;;
-  1:--upgrade-recovery) test_name=TestLocalStagingUpgradeRecovery; service_limit=96min; test_limit=95m ;;
-  *) echo 'usage: test/nixos/run-local-staging.sh [--upgrade-recovery]' >&2; exit 2 ;;
+  1:--upgrade-recovery)
+    test_name=TestLocalStagingUpgradeRecovery
+    service_limit=96min
+    test_limit=95m
+    archived_source=1
+    ;;
+  1:--prepare-checkpoint)
+    test_name=TestLocalStagingCheckpointPrepare
+    service_limit=48min
+    test_limit=47m
+    archived_source=1
+    ;;
+  1:--replay-checkpoint)
+    test_name=TestLocalStagingBReplay
+    service_limit=26min
+    test_limit=25m
+    ;;
+  *) echo 'usage: test/nixos/run-local-staging.sh [--upgrade-recovery|--prepare-checkpoint|--replay-checkpoint]' >&2; exit 2 ;;
 esac
 notes_commit=6d7605c2b2c1f6bdcb72817d3284f70152d16241
+if [[ "$test_name" == TestLocalStagingBReplay ]]; then notes_commit=; fi
 state="$HOME/.local/state/yesi-local"
 instance=yesi-local
 umask 077
@@ -55,12 +73,13 @@ tar --format ustar -cf - flake.nix nix/builder/guest-build.sh nix/builder/profil
   internal/linuxhost/host.go internal/linuxhost/driver.go internal/linuxhost/intent_store.go internal/linuxhost/recovery.go \
   test/nixos/local-building-vm.nix test/nixos/local-runtime-vm.nix test/nixos/local-runtime.sh \
   test/nixos/local_staging_linux_test.go test/nixos/local_runtime_linux_test.go \
-  test/nixos/local_recovery_linux_test.go test/nixos/local_controller_linux_test.go |
+  test/nixos/local_recovery_linux_test.go test/nixos/local_controller_linux_test.go \
+  test/nixos/local_replay_linux_test.go test/nixos/local_replay_checkpoint_test.go |
   vm sh -ec 'tar -xf - -C "$1"' sh "$checkout"
 # The application comes from exact archived revisions, never a .git transfer.
 source_a="$fixture/source"
 notes_b= notes_c=
-if [[ "$test_name" == TestLocalStagingUpgradeRecovery ]]; then
+if [[ "$archived_source" == 1 ]]; then
   snapshots=$(mktemp -d "$state/upgrade-source.XXXXXXXX")
   git archive "$notes_commit:examples/notes" | tar -xf - -C "$snapshots"
   cp examples/notes/cmd/notes/{main.go,main_test.go} "$snapshots/cmd/notes/"
@@ -102,6 +121,9 @@ if [[ "$test_name" == TestLocalStagingUpgradeRecovery ]]; then
     snapshot_git archive "$sha" | vm sudo tar --no-same-owner -xf - -C "$fixture/$sha"
   done
   source_a="$fixture/$notes_commit"
+elif [[ "$test_name" == TestLocalStagingBReplay ]]; then
+  # Replay reads its fixture commits from the checkpoint, not from this tree.
+  source_a=
 else
   vm sudo install -d -m 0755 "$source_a"
   git archive "$notes_commit:examples/notes" | vm sudo tar --no-same-owner -xf - -C "$source_a"
@@ -135,6 +157,7 @@ vm sh -ec '
     --setenv="YESI_RUNTIME_VM=$runtime" --setenv="YESI_MKFS=$mkfs" --setenv="YESI_VM_CONSOLE=$2" \
     --setenv="YESI_NOTES_COMMIT=$1" --setenv="YESI_NOTES_SOURCE=$6" \
     --setenv="YESI_NOTES_B=$7" --setenv="YESI_NOTES_C=$8" \
+    --setenv=YESI_REPLAY_CHECKPOINT=/var/lib/yesi/replay-checkpoint \
     "$4/notes-test" -test.v -test.run="^${10}$" -test.timeout="${11}"
 ' sh "$notes_commit" "${YESI_VM_CONSOLE:-0}" "$checkout" "$fixture" "$unit" "$source_a" \
   "$notes_b" "$notes_c" "$service_limit" "$test_name" "$test_limit"
