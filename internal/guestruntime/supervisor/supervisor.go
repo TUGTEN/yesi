@@ -254,6 +254,9 @@ func (s *Supervisor) boot(ctx context.Context) error {
 	startErr := vm.Start(startCtx)
 	s.logBoot(time.Since(bootStarted), startErr != nil)
 	if startErr != nil {
+		// Keep the QEMU diagnostic in the operator journal before discarding the
+		// guest; the control socket still returns a generic refusal.
+		s.log("runtime guest start failed: %q", startErr.Error())
 		if reapErr := s.discard(vm, disk); reapErr != nil {
 			return refuse("guest did not start and could not be reaped")
 		}

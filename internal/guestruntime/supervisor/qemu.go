@@ -57,25 +57,15 @@ func (v *qemuVM) Start(ctx context.Context) error {
 	if err := os.Remove(v.agentSocket); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("cannot clear the guest agent socket")
 	}
-	args := []string{"-no-user-config", "-no-reboot", "-cpu", "host", "-display", "none", "-monitor", "none", "-serial", "stdio"}
-	if runtime.GOARCH == "arm64" {
-		args = append(args, "-machine", "gic-version=3,its=off")
+	descriptors, err := diskDescriptors(v.cfg, v.disk)
+	if err != nil {
+		return err
 	}
-	args = append(args,
-		// The disk is opened by the supervisor and passed as an inherited fd, so
-		// QEMU never re-resolves the operator path.
-		"-add-fd", "fd=3,set=1,opaque=yesiapp",
-		"-drive", "file=/dev/fdset/1,format=raw,if=none,id=yesiapp",
-		"-device", "virtio-blk-pci,drive=yesiapp",
-		"-virtfs", "local,path="+v.handoffDir+",mount_tag="+guestruntime.GuestHandoffTag+",security_model=none,readonly=on",
-		"-device", "virtio-serial-pci",
-		"-chardev", "socket,id=qga,server=on,wait=off,path="+v.agentSocket,
-		"-device", "virtserialport,chardev=qga,name=org.qemu.guest_agent.0",
-	)
-	cmd := exec.Command(filepath.Join(v.cfg.Image, "bin", runnerName), args...)
+	defer descriptors[len(descriptors)-1].Close()
+	cmd := exec.Command(filepath.Join(v.cfg.Image, "bin", runnerName), v.runnerArgs()...)
 	cmd.Dir = v.tmp
 	cmd.Env = []string{"TMPDIR=" + v.tmp, "USE_TMPDIR=1", "QEMU_KERNEL_PARAMS=panic=1"}
-	cmd.ExtraFiles = []*os.File{v.disk}
+	cmd.ExtraFiles = descriptors
 	cmd.Stdout, cmd.Stderr = v.console, v.console
 	cmd.SysProcAttr = vmSysProcAttr()
 	cmd.WaitDelay = 2 * time.Second
@@ -104,6 +94,67 @@ func (v *qemuVM) Start(ctx context.Context) error {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+}
+
+// The bound app disk crosses the exec boundary as inherited descriptors, so
+// QEMU never re-resolves the operator path. QEMU resolves /dev/fdset/N by access
+// mode (O_ACCMODE): its block layer opens the image read-only first and then
+// reopens it read-write, so the set must hold one descriptor per mode.
+const (
+	diskReadWriteFD = 3
+	diskReadOnlyFD  = 4
+	diskFDSet       = 1
+)
+
+// diskDescriptors returns what QEMU inherits for the app disk: the supervisor's
+// read-write handle and a read-only descriptor of the same file.
+func diskDescriptors(cfg Config, disk *os.File) ([]*os.File, error) {
+	readOnly, err := openReadOnlyDisk(cfg.Disk, disk)
+	if err != nil {
+		return nil, err
+	}
+	return []*os.File{disk, readOnly}, nil
+}
+
+// openReadOnlyDisk adds the read-only descriptor of the bound disk. The reopen
+// must not follow a replaced path, so the result has to be the same file the
+// supervisor already holds.
+func openReadOnlyDisk(path string, disk *os.File) (*os.File, error) {
+	info, err := disk.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("app disk identity is unavailable")
+	}
+	readOnly, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, fmt.Errorf("app disk cannot be opened read-only")
+	}
+	opened, err := readOnly.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		readOnly.Close()
+		return nil, fmt.Errorf("app disk changed while the guest was starting")
+	}
+	return readOnly, nil
+}
+
+// runnerArgs is everything the supervisor adds to the pinned runner's own QEMU
+// configuration. The image owns the machine, CPU, memory, system disk and KVM,
+// and adds no NIC; the supervisor adds only the bound app disk, the read-only
+// handoff and the guest agent socket.
+func (v *qemuVM) runnerArgs() []string {
+	args := []string{"-no-user-config", "-no-reboot", "-cpu", "host", "-display", "none", "-monitor", "none", "-serial", "stdio"}
+	if runtime.GOARCH == "arm64" {
+		args = append(args, "-machine", "gic-version=3,its=off")
+	}
+	return append(args,
+		"-add-fd", fmt.Sprintf("fd=%d,set=%d,opaque=yesiapp-rdwr", diskReadWriteFD, diskFDSet),
+		"-add-fd", fmt.Sprintf("fd=%d,set=%d,opaque=yesiapp-rdonly", diskReadOnlyFD, diskFDSet),
+		"-drive", fmt.Sprintf("file=/dev/fdset/%d,format=raw,if=none,id=yesiapp", diskFDSet),
+		"-device", "virtio-blk-pci,drive=yesiapp",
+		"-virtfs", "local,path="+v.handoffDir+",mount_tag="+guestruntime.GuestHandoffTag+",security_model=none,readonly=on",
+		"-device", "virtio-serial-pci",
+		"-chardev", "socket,id=qga,server=on,wait=off,path="+v.agentSocket,
+		"-device", "virtserialport,chardev=qga,name=org.qemu.guest_agent.0",
+	)
 }
 
 func (v *qemuVM) Exec(ctx context.Context, op string, maxOutput int64) (guestruntime.Operation, error) {

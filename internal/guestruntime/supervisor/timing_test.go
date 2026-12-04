@@ -105,8 +105,11 @@ func TestFailedBootRecordsTimingAndReaps(t *testing.T) {
 	s, fake, _, _ := newTestSupervisor(t)
 	journal := captureJournal(s)
 	fake.startErr = fmt.Errorf("qemu refused to start")
-	if code, body := call(t, s, http.MethodPost, "/v1/boot", nil); code != http.StatusConflict {
-		t.Fatalf("failed start was accepted: %d %s", code, body)
+	if code, body := call(t, s, http.MethodPost, "/v1/boot", nil); code != http.StatusConflict || !strings.Contains(string(body), "guest did not start") || strings.Contains(string(body), fake.startErr.Error()) {
+		t.Fatalf("failed start did not return a generic refusal: %d %s", code, body)
+	}
+	if diagnostics := findRecord(*journal, "runtime guest start failed: "); len(diagnostics) != 1 || !strings.Contains(diagnostics[0], fake.startErr.Error()) {
+		t.Fatalf("start failure diagnostic not retained in the operator journal: %q", diagnostics)
 	}
 	boot, operations := splitRecords(*journal)
 	if len(boot) != 1 || len(operations) != 0 {
