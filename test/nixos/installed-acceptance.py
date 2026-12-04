@@ -186,8 +186,11 @@ class Installed:
         pids = self.unit_pids(unit)
         if not pids:
             return []
+        # NixOS wraps QEMU; Linux truncates its comm to ".qemu-system-aa" on ARM64.
+        # Match the executable name instead of the short process label.
         code, output = self.run(
-            "for p in %s; do case $(cat /proc/$p/comm 2>/dev/null) in qemu-system*) echo $p;; esac; done" %
+            "for p in %s; do exe=$(readlink /proc/$p/exe 2>/dev/null) || continue; "
+            "case ${exe##*/} in qemu-system-*|.qemu-system-*-wrapped) echo $p;; esac; done" %
             " ".join(str(pid) for pid in pids), 60)
         if code != 0:
             raise Failure("cannot inspect processes in %s" % unit)
