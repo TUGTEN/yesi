@@ -164,9 +164,13 @@ func (d *supervisorDriver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid authorization", 400)
 			return
 		}
-		if len(auth) == 1 {
-			job.Headers.Set("Authorization", auth[0])
+		if len(auth) == 0 || auth[0] == "" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
 		}
+		job.Headers.Set("Authorization", auth[0])
 	}
 	var res struct {
 		Status  int         `json:"status"`

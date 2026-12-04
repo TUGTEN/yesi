@@ -92,6 +92,43 @@ func TestSupervisorUsesExactObservationAndOnlyForwardsNotesRoutes(t *testing.T) 
 		t.Fatal(err)
 	} // never sends stop on detach
 }
+
+func TestSupervisorChallengesAnonymousNotesWithoutForwarding(t *testing.T) {
+	g := GuestReport{"boot-2", "disk", contract.Receipt{OperationID: "job-2", Phase: contract.Active, Generation: 2, App: "notes", Env: contract.Staging, Commit: strings.Repeat("a", 40), Digest: "sha256:" + strings.Repeat("b", 64)}, true, 271}
+	var forwards atomic.Int32
+	d := testSupervisor(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/inspect" {
+			json.NewEncoder(w).Encode(g)
+			return
+		}
+		forwards.Add(1)
+		w.WriteHeader(http.StatusConflict)
+	})
+	if _, err := d.Inspect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method string
+		auth   []string
+	}{
+		{http.MethodGet, nil},
+		{http.MethodPost, []string{""}},
+	} {
+		req := httptest.NewRequest(tc.method, "/notes", nil)
+		for _, auth := range tc.auth {
+			req.Header.Add("Authorization", auth)
+		}
+		w := httptest.NewRecorder()
+		d.ServeHTTP(w, req)
+		if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != `Basic realm="fixture"` {
+			t.Errorf("%s /notes = %d, challenge %q; want 401 and Basic challenge", tc.method, w.Code, w.Header().Get("WWW-Authenticate"))
+		}
+	}
+	if n := forwards.Load(); n != 0 {
+		t.Errorf("forwarded %d anonymous Notes requests; want zero", n)
+	}
+}
+
 func TestSupervisorRejectsMalformedObservationsAndRedirects(t *testing.T) {
 	for _, body := range []string{`{"boot_id":"b","volume_id":"v","ready":true}`, `{"boot_id":"b","boot_id":"c","volume_id":"v"}`, strings.Repeat(" ", 16<<10) + `{}`} {
 		d := testSupervisor(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) })
