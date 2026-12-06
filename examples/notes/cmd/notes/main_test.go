@@ -6,9 +6,55 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mattn/go-sqlite3"
 )
+
+func TestMigrateForward(t *testing.T) {
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	base, err := migrations.ReadFile("migrations/001.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := os.ReadFile("../../variants/002.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := fstest.MapFS{"migrations/001.sql": {Data: base}}
+	if err := migrate(db, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE notes SET body = 'existing note' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+
+	source["migrations/002.sql"] = &fstest.MapFile{Data: next}
+	for range 2 {
+		if err := migrate(db, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source["migrations/003.sql"] = &fstest.MapFile{
+		Data: []byte(`UPDATE notes SET body = 'partial write'; INSERT INTO missing_table VALUES (1);`),
+	}
+	if err := migrate(db, source); err == nil {
+		t.Fatal("invalid migration succeeded")
+	}
+
+	var body, category string
+	if err := db.QueryRow(`SELECT body, category FROM notes WHERE id = 1`).Scan(&body, &category); err != nil || body != "existing note migrated" || category != "general" {
+		t.Fatalf("unexpected migrated note: body=%q category=%q err=%v", body, category, err)
+	}
+	var applied, failed int
+	if err := db.QueryRow(`SELECT count(*), count(CASE WHEN name = '003.sql' THEN 1 END) FROM schema_migrations`).Scan(&applied, &failed); err != nil || applied != 2 || failed != 0 {
+		t.Fatalf("unexpected migration ledger: applied=%d failed=%d err=%v", applied, failed, err)
+	}
+}
 
 func TestReadinessAndLogin(t *testing.T) {
 	db, err := openDB(t.TempDir())

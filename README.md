@@ -2,6 +2,9 @@
 
 yesi is a single-operator deployment controller for Go apps. The current slice is the Mac dev path: a protected GitHub push queues a build of an explicitly approved synthetic notes fixture, starts it privately, and exposes it after an exact readiness probe. It is not a general-purpose Mac builder or a production deployment.
 
+Run `bash scripts/check-fast.sh` before pushing. It checks the release lookup against a loopback fixture, the controller's schema guard, and the Notes forward migration. GitHub Actions runs the same fast checks on pushes and pull requests. These checks do not install Yesi or exercise the NixOS/KVM release gates.
+
+For the full Go suites:
 ```sh
 go test -mod=vendor ./...
 (cd examples/notes && go test -mod=vendor ./...)

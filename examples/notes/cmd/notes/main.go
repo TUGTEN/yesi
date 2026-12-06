@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -29,13 +30,13 @@ func openDB(dir string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err = migrate(db); err != nil {
+	if err = migrate(db, migrations); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return db, nil
 }
-func migrate(db *sql.DB) error {
+func migrate(db *sql.DB, source fs.FS) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -44,7 +45,7 @@ func migrate(db *sql.DB) error {
 	if _, err = tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
-	entries, err := migrations.ReadDir("migrations")
+	entries, err := fs.ReadDir(source, "migrations")
 	if err != nil {
 		return err
 	}
@@ -56,7 +57,7 @@ func migrate(db *sql.DB) error {
 		if n != 0 {
 			continue
 		}
-		b, e := migrations.ReadFile("migrations/" + entry.Name())
+		b, e := fs.ReadFile(source, "migrations/"+entry.Name())
 		if e != nil {
 			return e
 		}
