@@ -33,4 +33,4 @@ Future typed **ensure**, **stop** and **reconcile** are design semantics, not cu
 
 The lock pins Nixpkgs for Darwin and Linux and a separate Nixpkgs revision for Intel Darwin; it was seeded from an existing lock. The pinned, vendored SQLite driver uses CGO; package checks run the Go tests. Nix must still be exercised on both platforms.
 
-The development machine is Darwin arm64 and has no `/dev/kvm` or Nix CLI. The Linux target OS, architecture, and access to `/dev/kvm` as its intended service identity are not yet verified. This baseline makes no Linux isolation claims.
+The native Mac fixture does not provide isolation. Verify Linux/KVM separately with the [installed service](installed-guests.md) on each target architecture. See [deployment evidence](staging-evidence.md) for the tested boundaries.

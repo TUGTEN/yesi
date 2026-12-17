@@ -34,7 +34,7 @@ To test a warm upgrade and recovery instead, run:
 bash test/nixos/run-local-staging.sh --upgrade-recovery
 ```
 
-This mode makes three local fixture commits and archives them without `.git`. It writes a single note through a deliberately enabled, authenticated loopback fixture route, checks the migration after upgrading in the same guest, and proves the failed third build does not touch the serving guest. The test then restarts the controller process and replaces the runtime system disk using the same notes disk. Separate cases refuse a missing disk, a conflicting receipt, and an unfinished operation. Allow up to 95 minutes for the run; the per-build limit stays at 28 minutes. See the [acceptance steps](../../docs/linux-upgrades-recovery-handoff.md) and [results](../../docs/staging-evidence.md).
+This mode makes three local fixture commits and archives them without `.git`. It writes a single note through a deliberately enabled, authenticated loopback fixture route, checks the migration after upgrading in the same guest, and proves the failed third build does not touch the serving guest. The test then restarts the controller process and replaces the runtime system disk using the same notes disk. Separate cases refuse a missing disk, a conflicting receipt, and an unfinished operation. Allow up to 95 minutes for the run; the per-build limit stays at 28 minutes. See the [installed acceptance instructions](lima-installed-README.md) and [results](../../docs/staging-evidence.md).
 
 None of these modes enables a production launcher or public route. The x86-64 gate, the separate installed CLI check above, and live recovery remain separate. Do not point this fixture at a live server.
 

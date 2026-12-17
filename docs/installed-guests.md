@@ -1,6 +1,6 @@
 # Installed notes/staging guests (disposable Linux only)
 
-The default NixOS module does not authorize a runtime volume. A configured launcher path alone is not authorization. See [staging evidence](staging-evidence.md#installed-service-implementation-session--2026-12-03-utc) for which gates have actually run. Do not use the disposable acceptance node on a live system: it provisions synthetic data and a loopback GitHub fixture.
+The default NixOS module does not authorize a runtime volume. A configured launcher path alone is not authorization. See [staging evidence](staging-evidence.md) for the checks that have run. Do not use the disposable acceptance node on a live system: it provisions synthetic data and a loopback GitHub fixture.
 
 ## Run the check
 

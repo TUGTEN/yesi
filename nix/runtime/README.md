@@ -7,7 +7,7 @@ a private unix socket; the yesid adapter posts those RPCs directly. There is no
 command/path/URL proxy, no app-supplied environment, and no test/debug mutation
 endpoint. Every refusal is fail-closed and must become HTTP 503 at the host.
 
-ARM64 package and image realization and the image contract check have run on the disposable NixOS controller. These are not guest boot or deployment tests. See the [staging evidence](../../docs/staging-evidence.md#installed-service-implementation-session--2026-12-03-utc) for tested pins and acceptance results.
+Follow the [installed guest checks](../../docs/installed-guests.md) to test the packaged runtime. Building an image alone does not verify a deployment.
 
 ## Files and flake outputs
 
@@ -146,10 +146,7 @@ restart the guest/writer keep running.
 
 ## Limitations
 
-- An ARM64 image realization is not proof of the QEMU launch contract. The fake-guest tests cover orchestration, locks, protocol bounds and fail-closed checks only. See [installed evidence](../../docs/staging-evidence.md#installed-service-implementation-session--2026-12-03-utc) for the actual service boundary reached.
-- The image assumes the NixOS `qemu-vm` runner appends extra args and QEMU
-  supports `-add-fd`/`/dev/fdset` and 9p `virtio` (same mechanisms as the
-  fixture), but the packaged image still needs a KVM run.
+- The QEMU runner must support the required 9p mounts and inherited disk file descriptors. Unit tests do not boot a guest. See [installed evidence](../../docs/staging-evidence.md) for the actual service boundary reached.
 - Forwarding is limited to the reviewed notes routes; other apps need a reviewed
   protocol addition, not a generic proxy.
 - Volume provisioning, controller upgrade/recovery and reattach authorization
