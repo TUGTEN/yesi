@@ -10,7 +10,7 @@ On a Mac, run the offline deployment test from the repository root:
 YESI_TEST_OFFLINE_MAC=1 go test -mod=vendor -count=1 -timeout=9m -v ./cmd/yesid -run '^TestOfflineMacProtectedPush$'
 ```
 
-The test simulates GitHub and builds the trusted Notes fixture natively. It sends signed pushes over loopback and checks the app over HTTP. A must serve its commit and initial note. B must migrate the note exactly once, even with duplicate deliveries. When C fails its build, B must still serve the same commit and migrated note. Anonymous requests to `/notes` must return 401.
+The Mac test simulates GitHub, sends signed pushes directly to the webhook handler and builds the trusted Notes fixture natively. It checks the served revisions for A and B, one source download per commit despite duplicate deliveries, anonymous access denial and migrated data after B. When C fails to build, B must still serve its revision.
 
 On Apple Silicon with nested KVM support and Lima, run the [installed NixOS test](test/nixos/lima-installed-README.md) from a clean, reviewed commit:
 
