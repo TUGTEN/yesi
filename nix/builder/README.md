@@ -176,13 +176,6 @@ credentials or app data, and must authenticate/pin the image. Guest Nix settings
 and this profile are not a network security boundary; networking stays disabled
 at the hypervisor boundary.
 
-## Not yet established
+## Verification limits
 
-The package and image here have only been evaluated and built on a disposable
-Linux host; they have not been booted, and no app has been built through the
-Go launcher. Guest isolation, closure completeness, real byte-stream relaying
-including the virtio-serial flush ordering above, receiving-guest import, the
-x86-64 image, and cancellation of a real QEMU build remain to be exercised on
-the intended Linux/KVM host. The Go adapter serializes builds per `Linux`
-instance and this package adds one host-wide lock; there is no cross-machine
-lock. Production remains disabled until all of that is separately reviewed.
+The [installed Notes test](../../docs/staging-evidence.md) exercises the Go launcher, guest build and closure transfer. Check cancellation, isolation and resource limits separately on the intended Linux/KVM host. The adapter serializes builds per Linux instance and the package adds one host-wide lock, not a cross-machine lock. A successful staging build does not authorize production deployment.

@@ -10,3 +10,6 @@
 .env.*
 *.pem
 .DS_Store
+
+# Operator-local ingress fragments used by deployment preflight, not generated output.
+/infra/cloudflare/*.review.yml

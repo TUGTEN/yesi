@@ -1,6 +1,6 @@
-# yesi v1 — implementation spec and new-session handoff
+# yesi v1 design targets
 
-**Status: v1 design contract.** See the [Mac dev walkthrough](../test/live/README.md) for implementation and live-test status. [Go on Nix](go-on-nix.md) has a starter app flake. Names and defaults below are the starting contract; record deviations and why in the implementation PR.
+This document describes the target product, including future production promotion and cloning. The current deployment target is **synthetic Notes in staging**. For implemented interfaces see [v1 contracts](contracts-v1.md) and [installed guests](installed-guests.md). Use the [Notes tests](../README.md#notes-deployment-tests) and [recorded results](staging-evidence.md) to determine what works today. The [Go on Nix guide](go-on-nix.md) contains a starter flake.
 
 ## Outcome
 
@@ -30,7 +30,7 @@ I can push a Go app from my Mac to GitHub, close the laptop, and visit its new v
 - Build/evaluate the **app's locked flake inside a disposable Linux build guest**. No host evaluation of repo-controlled Nix, auto-accepted repo Nix config, host Nix daemon socket or fallback to a host build. Prewarm trusted inputs or provide a restricted dependency/cache fetch path, never unrestricted access to host services; refuse missing/drifting lock inputs rather than rewriting them. Source fetcher holds read-only GitHub credentials and strips credentials/git metadata before handing off source. Limit concurrent builds (initially one), wall time, CPU, memory, output size, disk and egress. A trusted Mac fixture adapter is for dev only; it must refuse arbitrary public inputs and cannot register production artifacts.
 - Persist an immutable manifest: repo ID, full source commit, flake.lock digest, target system, package output and entrypoint, content digest of artifact/closure, build/test result and timestamps. A Nix store **path name is not a substitute for a content checksum**. For CGO, ship the runtime closure, not a lone executable with missing libraries. Use an opaque closure/archive bounded in size, validate in isolation and deliver read-only to the guest; never execute or import untrusted builder output into a privileged host store. An identical rebuild should reproduce the fixture checksum on the same pinned system. A release always reuses the original artifact regardless.
 
-## Interfaces to freeze before fan-out
+## Integration interfaces
 
 Implement these as small internal interfaces with fakes, not network microservices. Parent agent owns their types, status codes, fixtures and versioning. Use Go stdlib where practical, a single SQLite control DB (separate from app DBs), and rendered HTML for the dashboard.
 
@@ -112,26 +112,7 @@ DB contents can themselves contain API keys, sessions, queued jobs and outbound 
 - Cloudflare Tunnel is outbound-only. Host infra owns the wildcard DNS record to the production tunnel for `*.0kv.in`. Enroll reserves flat names (`notes-staging.0kv.in`, `notes.0kv.in`); trusted provisioning renders exact ingress routes to private endpoints plus a final catch-all 404. No route to production before first release; maintenance fails closed. Only the webhook path goes to the public receiver. Reject slug/hostname collisions including hooks, dashboard and dev reservations. Validate route changes before applying; no per-deploy Cloudflare DNS token. Keep test tunnels/credentials/hostnames separate.
 - On NixOS: disposable build VM; one long-lived non-root app service in a separate runtime VM per active app/env with private endpoint, dedicated writable data volume, scoped secret injection, CPU/RAM/disk limits. Filter ingress/egress at host boundary; block other guests, management endpoints, metadata, Nix and SSH admin sockets by default. Neither public access with app login nor VM isolation makes copied production records harmless. For local testing use synthetic fixture data. Do not turn on production-data clone without deliberate authorization and staging login verification.
 
-## Main-agent execution plan
-
-**Instruction for the next session:** act as the main integrator. Parallel subagents are authorized for this implementation. Do not start every lane on day one. First inspect the tree, obtain an initial committed baseline for isolated worktrees, scaffold the module/flake and lockfile, and freeze contracts/test fixtures (M0). No force pushes or publishing infrastructure changes without operator approval. Then assign lanes with explicit inputs, owned paths, prerequisite commits, and tests. One writer per worktree. The main agent owns shared types, schema migrations, dependency files, root flake/lock, merges and integration tests. Workers request shared changes instead of racing edits. Keep product decisions in this spec. Live credentials are operator-provided at run time; never bake them into fixtures, logs, store paths or commits.
-
-Handoff preflight: at spec-writing time this directory was not a Git repository, and both attempted read-only subagent reviews stopped before producing findings (`401 api_key_expired` from the configured OpenCode provider). No child edited the workspace. Before fan-out initialize/verify the baseline, have the operator replace the expired credential or configure an authorized provider, and verify one small review can run. If delegation is unavailable, report that blocker; do not claim independent review or silently change providers.
-
-| Lane (suggested ownership) | Starts after | Deliverable and independent evidence |
-|---|---|---|
-| A. Control state / jobs (`internal/control`, `internal/store`) | M0 | Durable queue, idempotency, eligibility, exact-SHA waits, recovery. Race/order/restart tests with fake provider, builder and host receipts. Main integrates versioned schema. |
-| B. GitHub (`internal/source/github`) | M0 | App enrollment validation, webhook verifier, normalized events, authenticated fetch and tag resolution. Signed fixture deliveries; reject invalid, duplicate, stale, PR and foreign-installation cases. |
-| C. CLI / SSH (`cmd/yesi`, `internal/transport`) | M0 | Enrollment, remote inference, status/logs/waits, JSON and exit behavior. Test via fake SSH first, real restricted sshd in integration; no generic exec endpoint. |
-| D. App fixture / build (`examples/notes`, `internal/build`, `nix/builder`) | M0 | Fixture A with known SQLite rows, B with embedded migration, failing build and failing migration variants. Locked Go template, trusted local adapter and Linux guest builder. Check deterministic fixture output and negative tests. |
-| E. Edge / Mac walkthrough (`infra/cloudflare`, `test/live`) | M0 | Dev-only route templates and operator runbook; offline route checks against fake upstreams. Real GitHub → tunnel → fixture test waits for A–D and integration wiring. |
-| F. Runtime / data (`nix/runtime`, `scripts/host`) | M0 interface; guest activation test uses D artifact | Runtime profiles, staging & production activation, common lock/receipts, maintenance, SQLite clone/backup. Test WAL, health generation, disk-full, backup and failed-migration cases. No GitHub code. |
-| G. Monitoring (`internal/dashboard`) | M0 status contract | Private, read-only HTML using sample status model; no dependency on VM, inbound SSH, or write APIs. Wire after A. |
-| Main / independent review | Throughout | Own `cmd/yesid`, cross-lane composition, fixture scenario suite, docs, shared files and review. Have fresh read-only reviewers check source authorization + isolation, and concurrency + data recovery before accepting production readiness. |
-
-Work as many independent lanes as resources allow; prioritize A/B/D/E for the Mac path. A single worker may take sequential lanes. Before each merge require exact changes, test commands/results, platform used, known gaps, and what remains simulated. Integrate and test each slice; no blanket merge of parallel branches.
-
-## Milestones and pass/fail tests (in this order)
+## Target milestones, not current test results
 
 0. **Baseline and contracts.** Git baseline, day-one flake for Darwin and Linux, pinned dependencies, `go test ./...`, fixture app/host adapter, actor/permission matrix, package/event/SSH types and golden responses. Version protocol and state. Confirm host OS, architecture and `/dev/kvm` access as the intended service account before promising hardware tests.
 1. **Offline Mac.** No cloud credentials/network required once dependencies are cached. Enroll fixture, replay signed push, observe build then exact staging readiness, read logs via control interface. Duplicate push causes one effect; failed test leaves old build running. Test a SQLite backup while a committed record is in WAL. Local app execution is explicitly trusted fixture mode, not a Linux deployment. A public webhook cannot turn the Mac into an arbitrary host builder.
